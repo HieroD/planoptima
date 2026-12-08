@@ -39,39 +39,61 @@ Approach B: paper-faithful pipeline with documented improvements, blocking retra
 ## API
 
 Grand config = line definition (Paper Table 5 + Rmin/Rmax + Tmax + training knobs).
-Daily input = target_yield only.
+Daily input = target_yield (manual) or forecast-derived Q*.
 
+### Simulation-Optimization (existing)
 - `POST /lines` — create line_id + blocking train. Body `{ line_id?, config: GrandConfig }`
 - `GET /lines` — list line ids
 - `GET /lines/{id}` — get config + trained bool
 - `PUT /lines/{id}` — update config + blocking retrain
 - `POST /lines/{id}/train` — blocking train (manual)
 - `GET /lines/{id}/metrics` — training metrics (Table 7 format)
-- `POST /lines/{id}/plan` — body `{ target_yield }` → single GA best answer
+- `POST /lines/{id}/plan` — body `{ target_yield?, target_source: manual|forecast, S,I,batch,alpha,forecast_horizon,manual_reason }` → single GA best answer. If target_source=forecast, server computes Q* via converter.
 - `POST /lines/butter-bun/default` — convenience: create paper default line (R 900-1700, 1000 samples)
 - `GET /health`
 
+### Demand Forecasting (NEW - Phase 0-6)
+- `POST /lines/{id}/demand/upload` — multipart CSV file `date,demand[,product_id,is_holiday]` -> PreprocessReport {n_original, n_after_calendar, n_missing, n_imputed, pi_day, date_range, warnings}. Implements calendar reconstruction (Bab 2.2.2), not delete-missing.
+- `POST /lines/{id}/forecast/train` — body `{horizon:7, pmax:3,qmax:3,lstm_window:14,n_layers:2,train_split:0.6}` -> blocking train ARIMA grid SARIMAX enforce_invertibility=False + LSTM WindowGenerator (TF docs) or MLP fallback, ensemble weights inverse_error + min-variance eq 2.22/2.24, metrics MAE/RMSE/MAPE_cond/WAPE/MASE eq 2.40-2.44. Saves forecast/ artifacts.
+- `POST /lines/{id}/forecast/predict` — body `{horizon}` -> ForecastsResponse {dates[], y_arima[], y_lstm[], y_ensemble[], weights, metrics, pi_day}. Figma Dashboard: Tren Permintaan M1-M30 + toggle 12/24 minggu.
+- `POST /lines/{id}/forecast/to-target` — body `{S:0,I:50,batch:20,alpha:0.9,horizon:7}` -> ToTargetResponse {Dhat, e_alpha, Q_star_deterministic eq2.37, Q_star_batch eq2.38, daily_breakdown via pi_day eq2.39}
+- `GET /lines/{id}/forecast/metrics` — reads metrics.json + ensemble_weights + forecasts
+- `GET /lines/{id}/forecast/history` — list forecast artifacts
+
 Plan response: `result_yield, gap, toper, cost, xl[6], xm[6], Lact, Mact, ann_predicted_yield, ann_predicted_toper, fitness_history`
 
-Blocking semantics: config save triggers full retrain (minutes for full grid). Frontend should show spinner.
+Blocking semantics: config save triggers full retrain (minutes). Forecast train also blocking (30-60s). Frontend should show spinner per AGENTS.md.
 
-## Run
+## Run (uv)
 
 ```bash
-pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8010 --reload
+cd simulation-service
+uv sync --python 3.12 --extra dev   # fast, uses Python 3.12 (3.14 not supported by pydantic-core)
+uv run --python 3.12 uvicorn app.main:app --host 0.0.0.0 --port 8010 --reload
+
 # create default line (trains ~60s)
 curl -X POST http://localhost:8010/lines/butter-bun/default
-# plan
+# plan manual
 curl -X POST http://localhost:8010/lines/butter-bun/plan -H "Content-Type: application/json" -d '{"target_yield":2421}'
+
+# forecasting
+curl -F "file=@demand.csv" http://localhost:8010/lines/butter-bun/demand/upload
+curl -X POST http://localhost:8010/lines/butter-bun/forecast/train -H "Content-Type: application/json" -d '{"horizon":7,"pmax":1,"qmax":1,"lstm_window":7}'
+curl -X POST http://localhost:8010/lines/butter-bun/forecast/predict -H "Content-Type: application/json" -d '{"horizon":7}'
+curl -X POST http://localhost:8010/lines/butter-bun/forecast/to-target -H "Content-Type: application/json" -d '{"S":0,"I":50,"batch":20}'
+# plan from forecast (integrasi pipeline 3.6)
+curl -X POST http://localhost:8010/lines/butter-bun/plan -H "Content-Type: application/json" -d '{"target_source":"forecast","S":0,"I":50,"batch":20,"forecast_horizon":7}'
 ```
 
-## Tests
+## Tests (uv)
 
 ```bash
-pytest tests/test_generator.py -v          # fast
-pytest tests/test_api.py -k health -v      # fast
-pytest tests/test_api.py -k test_default   # slow: trains 200 rows
+cd simulation-service
+uv run --python 3.12 pytest tests/test_forecast_preprocessor.py tests/test_forecast_metrics.py tests/test_forecast_ensemble.py tests/test_forecast_converter.py tests/test_forecast_arima.py tests/test_generator.py -v --override-ini="pythonpath=."   # fast 3s
+uv run --python 3.12 pytest tests/test_forecast_lstm.py -k mlp -v --override-ini="pythonpath=."   # fast fallback
+uv run --python 3.12 pytest tests/test_api.py -k health -v --override-ini="pythonpath=."   # fast
+uv run --python 3.12 pytest tests/test_forecast_api.py -v --override-ini="pythonpath=."   # slow 65s e2e
+uv run --python 3.12 pytest tests/ -v --override-ini="pythonpath=." -k "not test_default and not test_forecast_api and not lstm"  # all fast
 ```
 
 ## Laravel integration
