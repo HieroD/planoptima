@@ -100,7 +100,15 @@ class TrainResponse(BaseModel):
 
 
 class PlanRequest(BaseModel):
-    target_yield: int = Field(gt=0, description="Desired daily production in bags")
+    target_yield: int | None = Field(default=None, gt=0, description="Desired daily production in bags")
+    target_source: Literal["manual", "forecast"] = Field(default="manual", description="Source of target")
+    forecast_id: str | None = None
+    S: float = Field(default=0, ge=0, description="Buffer stock")
+    I: float = Field(default=0, ge=0, description="Sellable inventory")
+    batch: int | None = Field(default=None, ge=1, description="Batch size b")
+    alpha: float = Field(default=0.9, gt=0, lt=1, description="Quantile for e_alpha")
+    manual_reason: str | None = Field(default=None, description="Reason for manual override audit")
+    forecast_horizon: int | None = Field(default=None, gt=0, le=365, description="Horizon for forecast conversion")
 
 
 class PlanResponse(BaseModel):
