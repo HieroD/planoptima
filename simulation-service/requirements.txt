@@ -6,3 +6,7 @@ numpy>=1.24
 joblib==1.5.3
 deap==1.4.4
 python-multipart
+pandas>=2.0
+statsmodels==0.14.2
+scipy>=1.10
+tensorflow==2.15.0
