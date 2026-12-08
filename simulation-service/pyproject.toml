@@ -1,0 +1,30 @@
+[project]
+name = "simulation-service"
+version = "0.3.0"
+description = "Planoptima simulation-optimization + forecasting"
+requires-python = ">=3.10"
+dependencies = [
+  "fastapi==0.115.0",
+  "uvicorn==0.32.0",
+  "pydantic==2.9.2",
+  "scikit-learn==1.7.2",
+  "numpy>=1.24",
+  "joblib==1.5.3",
+  "deap==1.4.4",
+  "python-multipart",
+  "pandas>=2.0",
+  "statsmodels==0.14.2",
+  "scipy>=1.10",
+]
+
+[project.optional-dependencies]
+forecast-tf = ["tensorflow==2.15.0"]
+dev = ["pytest", "httpx"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.uv]
+python-preference = "managed"
+
