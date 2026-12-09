@@ -48,6 +48,66 @@ def get_forecast_dir(line_id: str) -> Path:
     return base
 
 
+def build_demand_series(
+    df_clean: pd.DataFrame,
+    forecasts: Optional[Dict],
+    weeks: int = 12,
+    line_id: str = "",
+) -> Dict:
+    """Build the dashboard's read-only daily actual + saved-forecast series.
+
+    Does not retrain. Actuals are the last ``weeks * 7`` daily rows; the forecast
+    tail is whatever horizon is already saved in ``forecasts.json``.
+    """
+    weeks = max(1, int(weeks))
+    df = df_clean.copy()
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.sort_values("date").drop_duplicates(subset=["date"], keep="last")
+    df = df.tail(weeks * 7)
+
+    actual_dates = [d.strftime("%Y-%m-%d") for d in df["date"]]
+    actual_values = [float(v) for v in df["demand"]]
+
+    forecast_values: List[float] = []
+    forecast_dates: List[str] = []
+    e_alpha = 0.0
+    if forecasts:
+        e_alpha = float(forecasts.get("e_alpha", 0.0) or 0.0)
+        y_values = forecasts.get("y_ensemble") or []
+        raw_dates = forecasts.get("dates") or []
+        existing = set(actual_dates)
+        for date_str, value in zip(raw_dates, y_values):
+            if date_str in existing:
+                continue
+            forecast_dates.append(str(date_str))
+            forecast_values.append(float(value))
+
+    has_forecast = bool(forecast_values)
+    dates = actual_dates + forecast_dates
+    actual = actual_values + [None] * len(forecast_dates)
+    forecast = [None] * len(actual_values) + (forecast_values if has_forecast else [])
+    lower = [None] * len(actual_values) + (
+        [float(max(0.0, value - e_alpha)) for value in forecast_values] if has_forecast else []
+    )
+    upper = [None] * len(actual_values) + (
+        [float(value + e_alpha) for value in forecast_values] if has_forecast else []
+    )
+
+    return {
+        "line_id": line_id,
+        "weeks": weeks,
+        "dataset_exists": True,
+        "forecast_exists": has_forecast,
+        "forecast_horizon": len(forecast_values),
+        "e_alpha": e_alpha,
+        "dates": dates,
+        "actual": actual,
+        "forecast": forecast,
+        "lower": lower,
+        "upper": upper,
+    }
+
+
 def save_dataset_artifacts(line_id: str, df_clean: pd.DataFrame, scaler, pi_day: Dict, residual_val=None):
     fdir = get_forecast_dir(line_id)
     df_clean.to_csv(fdir / "dataset_cleaned.csv", index=False)

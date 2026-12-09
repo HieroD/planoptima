@@ -89,6 +89,20 @@ class ForecastsResponse(BaseModel):
     pi_day: Optional[Dict[str, float]] = None
 
 
+class DemandSeriesResponse(BaseModel):
+    line_id: str
+    weeks: int
+    dataset_exists: bool
+    forecast_exists: bool
+    forecast_horizon: int = 0
+    e_alpha: float = 0.0
+    dates: List[str] = []
+    actual: List[Optional[float]] = []
+    forecast: List[Optional[float]] = []
+    lower: List[Optional[float]] = []
+    upper: List[Optional[float]] = []
+
+
 class ToTargetResponse(BaseModel):
     line_id: str
     Dhat: float

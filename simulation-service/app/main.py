@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 import json
 from pathlib import Path
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import pandas as pd
@@ -17,6 +17,7 @@ from app.schemas.forecast import (
     TrainResponseForecast,
     ForecastsResponse,
     ToTargetResponse,
+    DemandSeriesResponse,
 )
 from app.services import line_service
 from app.services import forecast_service
@@ -134,7 +135,7 @@ def plan_line(line_id: str, req: PlanRequest):
             try:
                 # Use forecast to_target conversion
                 to_res = forecast_service.to_target(
-                    line_id, S=req.S, I=req.I, batch=req.batch, alpha=req.alpha, horizon=req.forecast_horizon or 7
+                    line_id, S=req.S, I=req.I, batch=req.batch, alpha=req.alpha, horizon=req.forecast_horizon or 7, weekly=True
                 )
                 target_yield = to_res["Q_star_batch"] if to_res["Q_star_batch"] > 0 else to_res["Q_star_deterministic"]
             except Exception as e:
@@ -175,7 +176,7 @@ def plan_line(line_id: str, req: PlanRequest):
 
     gap = int(best_row.yield_ - target_yield)
 
-    return PlanResponse(
+    result = PlanResponse(
         line_id=line_id,
         target_yield=target_yield,
         result_yield=int(best_row.yield_),
@@ -190,6 +191,20 @@ def plan_line(line_id: str, req: PlanRequest):
         ann_predicted_toper=float(ga_res["ann_t"]),
         fitness_history=ga_res.get("fitness_history", []),
     )
+    line_service.save_latest_plan(line_id, result.model_dump())
+    return result
+
+
+@app.get("/lines/{line_id}/plan/latest")
+def get_latest_plan(line_id: str):
+    try:
+        line_service.load_config(line_id)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Line not found")
+    plan = line_service.load_latest_plan(line_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="No plan yet")
+    return plan
 
 
 @app.post("/lines/butter-bun/default")
@@ -344,6 +359,32 @@ def get_forecast_metrics(line_id: str):
         return data
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Read metrics failed: {e}")
+
+
+@app.get("/lines/{line_id}/demand/series", response_model=DemandSeriesResponse)
+def get_demand_series(line_id: str, weeks: int = Query(12, ge=1, le=52)):
+    """Read-only dashboard series: last N weeks of actuals + saved forecast tail.
+
+    Never trains. Missing dataset/forecast are reported through flags, not errors.
+    """
+    try:
+        line_service.load_config(line_id)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Line not found")
+
+    fdir = line_service.DATA_DIR / line_id / "forecast"
+    cleaned_path = fdir / "dataset_cleaned.csv"
+    if not cleaned_path.exists():
+        return DemandSeriesResponse(line_id=line_id, weeks=weeks, dataset_exists=False, forecast_exists=False)
+
+    df_clean = pd.read_csv(cleaned_path, parse_dates=["date"])
+    forecasts = None
+    forecasts_path = fdir / "forecasts.json"
+    if forecasts_path.exists():
+        forecasts = json.loads(forecasts_path.read_text())
+
+    data = forecast_service.build_demand_series(df_clean, forecasts, weeks=weeks, line_id=line_id)
+    return DemandSeriesResponse(**data)
 
 
 @app.get("/lines/{line_id}/forecast/history")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Tuple, List, Dict
 import numpy as np
@@ -30,6 +31,20 @@ def load_config(line_id: str) -> GrandConfig:
     if not p.exists():
         raise FileNotFoundError(f"Line {line_id} config not found")
     return GrandConfig.model_validate_json(p.read_text())
+
+
+def save_latest_plan(line_id: str, plan: dict) -> dict:
+    data = {**plan, "created_at": datetime.now(timezone.utc).isoformat()}
+    p = _line_dir(line_id) / "plan_latest.json"
+    p.write_text(json.dumps(data, indent=2))
+    return data
+
+
+def load_latest_plan(line_id: str) -> dict | None:
+    p = _line_dir(line_id) / "plan_latest.json"
+    if not p.exists():
+        return None
+    return json.loads(p.read_text())
 
 
 def list_lines() -> List[str]:
