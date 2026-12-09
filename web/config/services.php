@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    'sim' => [
+        'base_url' => env('SIM_SERVICE_URL', 'http://localhost:8010'),
+        'line_id' => env('SIM_LINE_ID', 'butter-bun'),
+        'timeout' => (int) env('SIM_SERVICE_TIMEOUT', 5),
+    ],
+
 ];
