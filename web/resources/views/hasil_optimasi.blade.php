@@ -119,11 +119,11 @@
                         @endforeach
                     </div>
 
-                    <p class="text-sm text-muted">
-                        <strong class="font-bold text-ink">{{ $fmtInt($plan['Lact'] ?? null) }} pekerja · {{ $fmtInt($plan['Mact'] ?? null) }} mesin</strong>
-                    </p>
-
-                    <x-staffing-chart :payload="$staffingChartPayload" />
+                    <x-staffing-table
+                        :stations="$stations"
+                        :total-workers="$plan['Lact'] ?? null"
+                        :total-machines="$plan['Mact'] ?? null"
+                    />
 
                     <section class="rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card" aria-label="Evaluasi batasan">
                         <h2 class="font-display text-lg font-bold text-ink">Evaluasi batasan</h2>

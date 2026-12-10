@@ -131,7 +131,8 @@ it('shows a database plan with target, result, signed gap, full cost and staffin
         ->assertSee('2.421')
         ->assertSee('2.425')
         ->assertSee('Rp18.450.000', false)
-        ->assertSee('18 pekerja · 11 mesin')
+        ->assertSee('18 pekerja')
+        ->assertSee('11 mesin')
         ->assertSee('LAYAK');
 });
 
@@ -304,9 +305,35 @@ it('does not render demo staffing numbers in the empty state', function () {
     $response = $this->get('/hasil-optimasi')
         ->assertOk()
         ->assertSee('Belum ada rencana optimasi')
-        ->assertDontSee('Distribusi Pekerja dan Mesin');
+        ->assertDontSee('Konfigurasi Sumber Daya Optimal');
 
     expect($response->viewData('staffingChartPayload')['labels'])->toBe([]);
+});
+
+it('renders zero counts and bound ranges in the staffing table', function () {
+    resultFakeLine();
+    $line = resultSeedLine();
+    resultSeedDbPlan(['production_line_id' => $line, 'xl' => [2, 0, 1, 3, 4, 1], 'xm' => [2, 1, 0, 0, 0, 1]]);
+
+    $this->get('/hasil-optimasi')
+        ->assertOk()
+        ->assertSee('Konfigurasi Sumber Daya Optimal')
+        ->assertSee('0 orang')
+        ->assertSee('0 unit', false)
+        ->assertSee('batas 1–5', false);
+});
+
+it('shows unavailable status in the staffing table when bounds are missing', function () {
+    Http::fake([
+        'sim.test/lines/butter-bun' => Http::response(['detail' => 'boom'], 500),
+    ]);
+
+    $line = resultSeedLine();
+    resultSeedDbPlan(['production_line_id' => $line]);
+
+    $this->get('/hasil-optimasi')
+        ->assertOk()
+        ->assertSee('Tidak tersedia');
 });
 
 it('does not create a production line when a get request finds none', function () {
