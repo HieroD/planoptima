@@ -6,10 +6,10 @@
 
     [$actionLabel, $actionHref, $actionIcon] = match ($snapshot->state) {
         DashboardState::ServiceUnavailable => ['Coba lagi', route('dashboard'), 'fas-rotate-right'],
-        DashboardState::LineMissing => ['Konfigurasi Pabrik', route('features.show', 'konfigurasi-pabrik'), 'fas-industry'],
+        DashboardState::LineMissing => ['Konfigurasi Pabrik', route('konfigurasi-pabrik.index'), 'fas-industry'],
         DashboardState::DatasetMissing => ['Unggah Data Permintaan', route('data-permintaan.index'), 'fas-plus'],
         DashboardState::Ready => $snapshot->hasForecast()
-            ? ['Buat Rencana Produksi', route('features.show', 'rencana-produksi'), 'fas-plus']
+            ? ['Buat Rencana Produksi', route('rencana-produksi.index'), 'fas-plus']
             : ['Latih Forecasting', route('demand-forecasting.index'), 'fas-chart-line'],
     };
 
@@ -66,7 +66,7 @@
                     description="Konfigurasi pabrik belum tersedia. Siapkan line produksi terlebih dahulu agar dashboard dapat membaca data operasional."
                 >
                     <x-slot:actions>
-                        <a href="{{ route('features.show', 'konfigurasi-pabrik') }}" class="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-brand-strong px-4 text-xs font-semibold text-white transition-colors hover:bg-ink">
+                        <a href="{{ route('konfigurasi-pabrik.index') }}" class="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-brand-strong px-4 text-xs font-semibold text-white transition-colors hover:bg-ink">
                             <x-fas-industry class="size-[17px]" />
                             Buka Konfigurasi Pabrik
                         </a>

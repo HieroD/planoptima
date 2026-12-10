@@ -234,9 +234,11 @@ it('marks a recommendation TIDAK LAYAK when duration exceeds the maximum hours',
         ->assertSee('TIDAK LAYAK');
 });
 
-it('renders the placeholder page for unbuilt navigation items', function () {
-    $this->get('/features/rencana-produksi')
+it('returns 404 for the dropped profil placeholder and serves profil instead', function () {
+    $this->get('/features/profil')
+        ->assertNotFound();
+
+    $this->get('/profil')
         ->assertOk()
-        ->assertSee('Halaman ini sedang disiapkan')
-        ->assertSee('Rencana Produksi');
+        ->assertSee('Profil dan Pengaturan');
 });
