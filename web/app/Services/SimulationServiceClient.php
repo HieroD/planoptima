@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\SimulationServiceException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 
 class SimulationServiceClient
@@ -77,6 +78,79 @@ class SimulationServiceClient
     /**
      * @return array<string, mixed>|null
      */
+    public function uploadDemand(string $lineId, UploadedFile $file): ?array
+    {
+        try {
+            $response = $this->request()
+                ->attach('file', $file->getContent(), $file->getClientOriginalName())
+                ->post("/lines/{$lineId}/demand/upload");
+        } catch (ConnectionException) {
+            throw SimulationServiceException::unavailable();
+        }
+
+        if ($response->status() === 404) {
+            return null;
+        }
+
+        if (! $response->successful()) {
+            $detail = $response->json('detail');
+            $message = is_string($detail) && $detail !== ''
+                ? "Layanan simulasi menolak berkas: {$detail}."
+                : "Layanan simulasi mengembalikan status {$response->status()}.";
+
+            throw new SimulationServiceException($message);
+        }
+
+        return $response->json();
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>|null
+     */
+    public function trainForecast(string $lineId, array $params, int $timeout = 300): ?array
+    {
+        try {
+            $response = $this->request($timeout)->post("/lines/{$lineId}/forecast/train", [
+                'horizon' => $params['horizon'],
+                'pmax' => $params['pmax'],
+                'qmax' => $params['qmax'],
+                'lstm_window' => $params['lstm_window'],
+                'n_layers' => $params['n_layers'],
+                'train_split' => $params['train_split'],
+                'seed' => $params['seed'],
+            ]);
+        } catch (ConnectionException) {
+            throw SimulationServiceException::unavailable();
+        }
+
+        if ($response->status() === 404) {
+            return null;
+        }
+
+        if (! $response->successful()) {
+            $detail = $response->json('detail');
+            $message = is_string($detail) && $detail !== ''
+                ? "Layanan simulasi menolak pelatihan: {$detail}."
+                : "Layanan simulasi mengembalikan status {$response->status()}.";
+
+            throw new SimulationServiceException($message);
+        }
+
+        return $response->json();
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function forecastMetrics(string $lineId): ?array
+    {
+        return $this->get("/lines/{$lineId}/forecast/metrics");
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
     private function get(string $path): ?array
     {
         try {
@@ -96,11 +170,11 @@ class SimulationServiceClient
         return $response->json();
     }
 
-    private function request(): PendingRequest
+    private function request(?int $timeout = null): PendingRequest
     {
         return Http::baseUrl($this->baseUrl)
             ->acceptJson()
             ->connectTimeout(2)
-            ->timeout($this->timeout);
+            ->timeout($timeout ?? $this->timeout);
     }
 }
