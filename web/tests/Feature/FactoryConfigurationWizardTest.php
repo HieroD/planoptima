@@ -225,7 +225,11 @@ it('prefills the wizard from the server line config', function () {
         ->assertOk()
         ->assertSee('value="80"', false)
         ->assertSee('value="100"', false)
-        ->assertSee('5. Biaya', false);
+        ->assertSee('5. Biaya', false)
+        ->assertSee('LANGKAH 1 DARI 5', false)
+        ->assertSee('Tambah Stasiun', false)
+        ->assertSee('Baseline Biaya', false)
+        ->assertSee('Simpan Konfigurasi Pabrik', false);
 
     expect($response->getContent())->toContain('value="80"')
         ->and(session('config_warning'))->toBeNull();

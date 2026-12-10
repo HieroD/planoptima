@@ -112,6 +112,8 @@ it('shows the empty state with upload form when no dataset exists', function () 
         ->assertSee('Unggah data permintaan')
         ->assertSee('Latih forecasting')
         ->assertSee('Buat rencana produksi')
+        ->assertSee('Tarik file CSV ke sini atau klik untuk memilih')
+        ->assertSee('Pilih File CSV')
         ->assertSee('name="file"', false);
 });
 
@@ -131,9 +133,9 @@ it('shows the cleaned dataset table with the 12-week caption', function () {
 
     $this->get('/data-permintaan')
         ->assertOk()
-        ->assertSee('12 minggu terakhir', false)
-        ->assertSee('2025-01-01')
-        ->assertSee('2025-01-15');
+        ->assertSee('Pratinjau Data Permintaan')
+        ->assertSee('25 Mar 2025')
+        ->assertSee('20 Mar 2025');
 });
 
 it('filters rows by search query', function () {
@@ -143,22 +145,69 @@ it('filters rows by search query', function () {
 
     $this->get('/data-permintaan?q=2025-01-05')
         ->assertOk()
-        ->assertSee('2025-01-05')
-        ->assertDontSee('2025-01-02');
+        ->assertSee('05 Jan 2025')
+        ->assertDontSee('02 Jan 2025');
 });
 
-it('paginates rows 15 per page server-side', function () {
+it('paginates rows 6 per page server-side newest first', function () {
     Http::fake([
         'sim.test/lines/butter-bun/demand/series*' => Http::response(dpMultiDaySeries(84)),
     ]);
 
     $pageOne = $this->get('/data-permintaan')->assertOk();
-    $pageOne->assertSee('2025-01-15');
-    $pageOne->assertDontSee('2025-01-16');
+    $pageOne->assertSee('25 Mar 2025');
+    $pageOne->assertDontSee('19 Mar 2025');
 
     $pageTwo = $this->get('/data-permintaan?page=2')->assertOk();
-    $pageTwo->assertSee('2025-01-16');
-    $pageTwo->assertDontSee('2025-01-01');
+    $pageTwo->assertSee('19 Mar 2025');
+    $pageTwo->assertDontSee('20 Mar 2025');
+});
+
+it('renders dataset aktif, KPI strip and forecasting CTA from the latest dataset', function () {
+    dpSeedDataset([
+        'original_filename' => 'Permintaan_Roti_2022-2025.csv',
+        'row_count' => 168,
+        'date_start' => '2022-06-06',
+        'date_end' => '2025-08-25',
+        'n_missing' => 4,
+        'n_zero' => 1,
+        'metadata' => ['warnings' => [], 'min_n_ok' => true],
+    ]);
+    Http::fake([
+        'sim.test/lines/butter-bun/demand/series*' => Http::response(dpDatasetPayload()),
+    ]);
+
+    $this->get('/data-permintaan')
+        ->assertOk()
+        ->assertSee('Dataset Aktif')
+        ->assertSee('Informasi data permintaan yang digunakan.')
+        ->assertSee('Permintaan_Roti_2022-2025.csv')
+        ->assertSee('168 record')
+        ->assertSee('06 Jun 2022 - 25 Agu 2025')
+        ->assertSee('Total Data')
+        ->assertSee('Data Valid')
+        ->assertSee('Tidak Valid')
+        ->assertSee('Nilai Hilang')
+        ->assertSee('Duplikasi')
+        ->assertSee('Gunakan untuk Forecasting')
+        ->assertSee(route('demand-forecasting.index'), false)
+        ->assertSee('Hapus Dataset')
+        ->assertSee('Validasi Data Ulang')
+        ->assertSee('disabled', false);
+});
+
+it('renders null demand as an invalid row with unit placeholder', function () {
+    $payload = dpMultiDaySeries(84);
+    $payload['actual'][83] = null;
+    Http::fake([
+        'sim.test/lines/butter-bun/demand/series*' => Http::response($payload),
+    ]);
+
+    $this->get('/data-permintaan')
+        ->assertOk()
+        ->assertSee('Tidak Valid')
+        ->assertSee('- unit')
+        ->assertSee('Nilai permintaan kosong');
 });
 
 it('stores the upload and redirects with the report flash', function () {
@@ -302,9 +351,10 @@ it('shows only the valid-zero info note when the series has zeros but no warning
         'sim.test/lines/butter-bun/demand/series*' => Http::response(dpSeriesWithZero()),
     ]);
 
-    $this->get('/data-permintaan')
+    $this->get('/data-permintaan?q=2025-01-03')
         ->assertOk()
         ->assertSee('0 valid')
+        ->assertSee('0 unit')
         ->assertSee('demand valid 0 (bukan data hilang)')
         ->assertDontSee('Peringatan data bermasalah')
         ->assertDontSee('stockout');

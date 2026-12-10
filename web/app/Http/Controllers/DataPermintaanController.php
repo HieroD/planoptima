@@ -16,7 +16,7 @@ use Illuminate\View\View;
 
 class DataPermintaanController extends Controller
 {
-    private const int PER_PAGE = 15;
+    private const int PER_PAGE = 6;
 
     public function index(Request $request, SimulationServiceClient $client): View
     {
@@ -26,6 +26,7 @@ class DataPermintaanController extends Controller
 
         $state = 'ready';
         $rows = collect();
+        $series = [];
         $report = session('report');
         $report = is_array($report) ? $report : null;
 
@@ -41,7 +42,8 @@ class DataPermintaanController extends Controller
             $state = 'unavailable';
         }
 
-        $warnings = $state === 'unavailable' ? [] : $this->resolveWarnings($lineId, $report);
+        $dataset = $this->resolveLatestDataset($lineId);
+        $warnings = $state === 'unavailable' ? [] : $this->resolveWarnings($lineId, $report, $dataset);
         $zeroCount = $rows->filter(fn (array $row): bool => is_numeric($row['demand']) && (float) $row['demand'] === 0.0)->count();
 
         $paginator = new LengthAwarePaginator(
@@ -59,13 +61,16 @@ class DataPermintaanController extends Controller
             'report' => $report,
             'warnings' => $warnings,
             'zeroCount' => $zeroCount,
+            'dataset' => $dataset,
+            'datasetStats' => $this->buildDatasetStats($dataset, $report, $series),
+            'productLabel' => $dataset?->productionLine?->name ?? (string) config('planoptima.facility_name'),
         ]);
     }
 
     public function store(Request $request, SimulationServiceClient $client): RedirectResponse
     {
         $validated = $request->validate([
-            'file' => ['required', 'file'],
+            'file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
         ]);
 
         $lineId = (string) config('services.sim.line_id');
@@ -137,21 +142,60 @@ class DataPermintaanController extends Controller
 
         foreach ($dates as $index => $date) {
             $demand = $actual[$index] ?? null;
-
-            if ($demand === null) {
-                continue;
-            }
-
             $dateString = (string) $date;
 
             if ($query !== '' && ! str_contains($dateString, $query)) {
                 continue;
             }
 
+            // Null demands stay as invalid rows (Figma Pratinjau) instead of
+            // being dropped; valid zeros remain valid rows.
             $rows->push(['date' => $dateString, 'demand' => $demand]);
         }
 
-        return $rows;
+        return $rows->sortByDesc('date')->values();
+    }
+
+    private function resolveLatestDataset(string $lineId): ?DemandDataset
+    {
+        return DemandDataset::query()
+            ->with('productionLine')
+            ->whereHas('productionLine', fn ($q) => $q->where('line_id', $lineId))
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * Counts for Dataset Aktif + KPI strip, preferring the persisted dataset,
+     * then the fresh upload report, then the 12-week series window.
+     *
+     * @param  array<string, mixed>|null  $report
+     * @param  array<string, mixed>  $series
+     * @return array{name: ?string, total: ?int, invalid: ?int, missing: ?int, start: ?string, end: ?string}
+     */
+    private function buildDatasetStats(?DemandDataset $dataset, ?array $report, array $series): array
+    {
+        $dates = is_array($series['dates'] ?? null) ? array_values(array_filter($series['dates'], fn ($d) => is_string($d) && $d !== '')) : [];
+        $seriesTotal = $dates === [] ? null : count($dates);
+        $seriesInvalid = is_array($series['actual'] ?? null)
+            ? count(array_filter($series['actual'], fn ($v) => $v === null))
+            : null;
+
+        $total = $dataset?->row_count
+            ?? (int) ($report['n_after_calendar'] ?? 0) ?: $seriesTotal;
+        $invalid = $dataset?->n_missing
+            ?? (int) ($report['n_missing'] ?? 0) ?: $seriesInvalid;
+        $missing = $dataset?->n_missing
+            ?? (int) ($report['n_missing'] ?? 0) ?: $seriesInvalid;
+
+        return [
+            'name' => $dataset?->original_filename,
+            'total' => $total === 0 ? null : (int) $total,
+            'invalid' => $invalid === null ? null : (int) $invalid,
+            'missing' => $missing === null ? null : (int) $missing,
+            'start' => $dataset?->date_start?->format('Y-m-d') ?? $report['date_range_start'] ?? ($dates[0] ?? null),
+            'end' => $dataset?->date_end?->format('Y-m-d') ?? $report['date_range_end'] ?? ($dates === [] ? null : $dates[count($dates) - 1]),
+        ];
     }
 
     /**
@@ -161,20 +205,15 @@ class DataPermintaanController extends Controller
      * @param  array<string, mixed>|null  $report
      * @return array<int, array{tone: string, text: string}>
      */
-    private function resolveWarnings(string $lineId, ?array $report): array
+    private function resolveWarnings(string $lineId, ?array $report, ?DemandDataset $latest = null): array
     {
         $warnings = [];
 
         $preprocess = $report['warnings'] ?? null;
         $hasFreshReport = is_array($preprocess);
 
-        $latest = null;
-
         if (! $hasFreshReport) {
-            $latest = DemandDataset::query()
-                ->whereHas('productionLine', fn ($q) => $q->where('line_id', $lineId))
-                ->latest('id')
-                ->first();
+            $latest ??= $this->resolveLatestDataset($lineId);
         }
 
         $metadataWarnings = $latest !== null
