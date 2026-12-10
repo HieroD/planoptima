@@ -76,4 +76,12 @@ class ProductionPlanFactory extends Factory
             'gap' => fake()->numberBetween(100, 300),
         ]);
     }
+
+    public function pending(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'pending',
+            'gap' => null,
+        ]);
+    }
 }

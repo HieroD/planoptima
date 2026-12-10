@@ -55,7 +55,7 @@
         </div>
 
         <a
-            href="{{ route('features.show', 'profil') }}"
+            href="{{ route('profil.index') }}"
             class="flex items-center gap-[9px] rounded-control bg-surface p-[3px] transition-colors hover:bg-canvas"
             aria-label="Buka profil pengguna"
         >
