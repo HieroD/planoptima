@@ -62,14 +62,13 @@
 
         <div class="flex flex-col gap-2 sm:flex-row">
             @if ($plan)
-                <button
-                    type="button"
-                    onclick="window.print()"
+                <a
+                    href="{{ route('hasil-optimasi.spk') }}"
                     class="inline-flex h-11 items-center justify-center gap-2 rounded-control border-[0.667px] border-line bg-surface px-4 text-xs font-semibold text-ink transition-colors hover:bg-canvas print-hide"
                 >
                     <x-fas-print class="size-[17px]" />
                     Cetak SPK
-                </button>
+                </a>
             @else
                 <button
                     type="button"
@@ -83,7 +82,7 @@
             @endif
 
             <a
-                href="{{ route('features.show', 'hasil-optimasi') }}"
+                href="{{ route('hasil-optimasi.index') }}"
                 class="inline-flex h-11 items-center justify-center rounded-control border-[0.667px] border-transparent bg-brand-strong px-4 text-xs font-semibold text-white transition-colors hover:bg-ink"
             >
                 {{ $plan ? 'Lihat Detail Optimasi' : 'Buat Rencana Produksi' }}

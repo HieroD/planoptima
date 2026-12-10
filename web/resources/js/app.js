@@ -366,4 +366,118 @@ Alpine.data('forecastChart', (config = {}) => {
     };
 });
 
+Alpine.data('staffingChart', (config = {}) => {
+    let chart = null;
+    const payload = config.payload || {};
+
+    return {
+        payload,
+
+        init() {
+            this.$nextTick(() => this.render());
+        },
+
+        destroy() {
+            chart?.destroy();
+            chart = null;
+        },
+
+        render() {
+            const canvas = this.$refs.canvas;
+
+            if (! canvas) {
+                return;
+            }
+
+            const data = JSON.parse(JSON.stringify(this.payload || {}));
+            const labels = data.labels ?? [];
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+            const datasets = [
+                {
+                    label: 'Pekerja',
+                    data: data.xl ?? [],
+                    backgroundColor: colors.brand,
+                    borderRadius: 6,
+                    maxBarThickness: 28,
+                },
+                {
+                    label: 'Mesin',
+                    data: data.xm ?? [],
+                    backgroundColor: colors.brandStrong,
+                    borderRadius: 6,
+                    maxBarThickness: 28,
+                },
+            ];
+
+            if (chart) {
+                chart.data.labels = labels;
+                datasets.forEach((dataset, index) => {
+                    chart.data.datasets[index].data = dataset.data;
+                });
+                chart.update();
+
+                return;
+            }
+
+            chart = new Chart(canvas.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets,
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: reducedMotion ? 0 : 350 },
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: colors.ink,
+                            titleColor: '#ffffff',
+                            bodyColor: '#ffffff',
+                            padding: 10,
+                            cornerRadius: 8,
+                            displayColors: true,
+                            callbacks: {
+                                title: (items) => (items[0]?.label ? `Stasiun ${items[0].label}` : ''),
+                                label: (item) => {
+                                    if (item.raw === null || item.raw === undefined) {
+                                        return null;
+                                    }
+
+                                    return `${item.dataset.label}: ${compactNumber(item.raw)}`;
+                                },
+                            },
+                        },
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            border: { display: false },
+                            ticks: {
+                                color: colors.muted,
+                                font: { family: 'Inter', size: 10 },
+                            },
+                        },
+                        y: {
+                            grid: { color: colors.line },
+                            border: { display: false },
+                            beginAtZero: true,
+                            ticks: {
+                                color: colors.muted,
+                                font: { family: 'Inter', size: 10 },
+                                maxTicksLimit: 5,
+                                stepSize: 1,
+                                callback: (value) => compactNumber(value),
+                            },
+                        },
+                    },
+                },
+            });
+        },
+    };
+});
+
 Alpine.start();
