@@ -17,7 +17,6 @@
     $trainErrors = $errorBag?->get('train', []) ?? [];
 
     $metricsByModel = [];
-    $ensembleWeights = [];
 
     if (is_array($forecastMetrics ?? null)) {
         foreach (['arima', 'lstm', 'ensemble'] as $modelKey) {
@@ -25,24 +24,79 @@
                 $metricsByModel[$modelKey] = $forecastMetrics[$modelKey];
             }
         }
-
-        $ensembleWeights = is_array($forecastMetrics['ensemble_weights'] ?? null) ? $forecastMetrics['ensemble_weights'] : [];
     }
 
-    $arimaOrder = $trainResult['arima_order'] ?? [];
-    $weights = $trainResult['ensemble_weights'] ?? [];
-    $resultMetrics = $trainResult['metrics'] ?? [];
-    $sampleDates = $trainResult['forecasts']['dates'] ?? [];
-    $sampleValues = $trainResult['forecasts']['y_ensemble'] ?? [];
+    $fmtMape = fn ($value) => is_numeric($value) ? number_format((float) $value, 2, ',', '.').'%' : '—';
+    $fmtRmse = fn ($value) => is_numeric($value) ? number_format((float) $value, 1, ',', '.') : '—';
 
-    $fmt = fn ($value) => is_numeric($value) ? number_format((float) $value, 2, ',', '.') : '—';
+    $mapeValues = [];
+    foreach ($metricsByModel as $modelKey => $modelMetrics) {
+        if (is_numeric($modelMetrics['mape_conditional'] ?? null)) {
+            $mapeValues[$modelKey] = (float) $modelMetrics['mape_conditional'];
+        }
+    }
+    $bestModel = $mapeValues === [] ? null : array_search(min($mapeValues), $mapeValues, true);
+
+    $modelStatus = function (?string $modelKey) use ($metricsByModel, $bestModel): ?array {
+        if ($modelKey === null || ! isset($metricsByModel[$modelKey])) {
+            return null;
+        }
+
+        $mape = $metricsByModel[$modelKey]['mape_conditional'] ?? null;
+
+        if (! is_numeric($mape)) {
+            return null;
+        }
+
+        if ($modelKey === $bestModel) {
+            return ['label' => 'Rekomendasi Terbaik', 'tone' => 'success', 'icon' => 'fas-check'];
+        }
+
+        $mape = (float) $mape;
+
+        return match (true) {
+            $mape <= 5 => ['label' => 'Sangat Baik', 'tone' => 'neutral', 'icon' => null],
+            $mape <= 10 => ['label' => 'Baik', 'tone' => 'neutral', 'icon' => null],
+            $mape <= 20 => ['label' => 'Cukup', 'tone' => 'warning', 'icon' => null],
+            default => ['label' => 'Kurang Baik', 'tone' => 'danger', 'icon' => null],
+        };
+    };
+
+    $chartTitle = 'Perbandingan Model Forecasting';
+    $horizonDays = isset($nextPrediction['horizon']) ? (int) $nextPrediction['horizon'] : null;
+    $chartSubtitle = $horizonDays !== null
+        ? "Data aktual dan hasil prediksi {$horizonDays} hari ke depan."
+        : 'Data aktual dan hasil prediksi ke depan.';
 @endphp
 
 <x-layouts.app title="Demand Forecasting">
     <div class="mx-auto max-w-[1600px] px-4 pb-28 pt-6 sm:px-6 lg:px-8">
-        <div>
-            <h1 class="font-display text-[28px] leading-[33.6px] tracking-[-0.7px] text-ink">Demand Forecasting</h1>
-            <p class="pt-1 text-sm leading-[20.3px] text-muted">Latih model ARIMA-LSTM untuk {{ $facilityName }} dengan data permintaan yang telah dibersihkan.</p>
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+                <h1 class="font-display text-[28px] leading-[33.6px] tracking-[-0.7px] text-ink">Demand Forecasting</h1>
+                <p class="pt-1 text-sm leading-[20.3px] text-muted">Prediksi permintaan dengan ensemble ARIMA-LSTM.</p>
+            </div>
+
+            @if ($state === 'ready')
+                <button
+                    type="submit"
+                    form="forecast-train-form"
+                    formaction="{{ route('demand-forecasting.train') }}"
+                    class="inline-flex h-11 shrink-0 items-center justify-center gap-2 self-start rounded-control bg-brand-strong px-4 text-xs font-semibold text-white transition-colors hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
+                    x-data="{ submitting: false }"
+                    x-on:click="if (! $el.form.checkValidity()) return; submitting = true; $el.form.requestSubmit()"
+                    :disabled="submitting"
+                >
+                    <span x-show="!submitting" class="inline-flex items-center gap-2">
+                        <x-fas-chart-line class="size-[17px]" />
+                        Jalankan Forecasting
+                    </span>
+                    <span x-show="submitting" x-cloak class="inline-flex items-center gap-2">
+                        <x-fas-circle-notch class="size-[17px] animate-spin" />
+                        Melatih… 30–60 detik
+                    </span>
+                </button>
+            @endif
         </div>
 
         <div class="pt-6">
@@ -88,214 +142,205 @@
                 </x-empty-state>
             @else
                 <section class="rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card" aria-label="Parameter pelatihan">
-                    <h2 class="font-display text-lg font-bold text-ink">Parameter pelatihan</h2>
-                    <p class="pt-1 text-sm text-muted">Pelatihan berjalan langsung dan memakan waktu 30–60 detik. Jangan tutup halaman saat melatih.</p>
-
-                    <form method="POST" action="{{ route('demand-forecasting.train') }}" class="grid gap-4 pt-4 sm:grid-cols-2 lg:grid-cols-4" x-data="{ submitting: false }" @submit.prevent="submitting = true; $el.submit()">
+                    <form
+                        method="POST"
+                        action="{{ route('demand-forecasting.train') }}"
+                        id="forecast-train-form"
+                        x-data="{ submitting: false }"
+                        @submit.prevent="submitting = true; $el.submit()"
+                    >
                         @csrf
 
-                        <div>
-                            <label for="horizon" class="text-xs font-semibold uppercase tracking-wide text-muted">Horizon</label>
-                            <select id="horizon" name="horizon" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
-                                @foreach ([7, 14, 28] as $option)
-                                    <option value="{{ $option }}" @selected((int) $fieldValue('horizon') === $option)>{{ $option }} hari</option>
-                                @endforeach
-                            </select>
-                            @error('horizon')
-                                <p class="pt-2 text-sm text-danger">{{ $message }}</p>
-                            @enderror
+                        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                            <div>
+                                <label for="dataset-label" class="text-xs font-semibold uppercase tracking-wide text-muted">Dataset</label>
+                                <select id="dataset-label" disabled class="mt-2 block w-full cursor-not-allowed rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-muted">
+                                    <option>{{ $datasetLabel ?? '—' }}</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="product-label" class="text-xs font-semibold uppercase tracking-wide text-muted">Produk</label>
+                                <select id="product-label" disabled class="mt-2 block w-full cursor-not-allowed rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-muted">
+                                    <option>{{ $productLabel }}</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="period-label" class="text-xs font-semibold uppercase tracking-wide text-muted">Periode Analisis</label>
+                                <select id="period-label" disabled class="mt-2 block w-full cursor-not-allowed rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-muted">
+                                    <option>{{ $periodWeeks !== null ? $periodWeeks.' Minggu' : '—' }}</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="horizon" class="text-xs font-semibold uppercase tracking-wide text-muted">Horizon Prediksi</label>
+                                <select id="horizon" name="horizon" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
+                                    @foreach ([7 => '1 Minggu', 14 => '2 Minggu', 28 => '4 Minggu', 84 => '12 Minggu'] as $option => $label)
+                                        <option value="{{ $option }}" @selected((int) $fieldValue('horizon') === $option)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                @error('horizon')
+                                    <p class="pt-2 text-sm text-danger">{{ $message }}</p>
+                                @enderror
+                            </div>
                         </div>
 
-                        <div>
-                            <label for="pmax" class="text-xs font-semibold uppercase tracking-wide text-muted">Pmax (ARIMA)</label>
-                            <input id="pmax" type="number" name="pmax" min="0" max="6" value="{{ $fieldValue('pmax') }}" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
-                            @error('pmax')
-                                <p class="pt-2 text-sm text-danger">{{ $message }}</p>
-                            @enderror
-                        </div>
+                        <details class="pt-4">
+                            <summary class="cursor-pointer text-xs font-semibold uppercase tracking-wide text-muted">Parameter lanjutan</summary>
 
-                        <div>
-                            <label for="qmax" class="text-xs font-semibold uppercase tracking-wide text-muted">Qmax (ARIMA)</label>
-                            <input id="qmax" type="number" name="qmax" min="0" max="6" value="{{ $fieldValue('qmax') }}" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
-                            @error('qmax')
-                                <p class="pt-2 text-sm text-danger">{{ $message }}</p>
-                            @enderror
-                        </div>
+                            <div class="grid gap-4 pt-4 sm:grid-cols-2 lg:grid-cols-3">
+                                <div>
+                                    <label for="pmax" class="text-xs font-semibold uppercase tracking-wide text-muted">Pmax (ARIMA)</label>
+                                    <input id="pmax" type="number" name="pmax" min="0" max="6" value="{{ $fieldValue('pmax') }}" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
+                                    @error('pmax')
+                                        <p class="pt-2 text-sm text-danger">{{ $message }}</p>
+                                    @enderror
+                                </div>
 
-                        <div>
-                            <label for="lstm_window" class="text-xs font-semibold uppercase tracking-wide text-muted">LSTM window</label>
-                            <input id="lstm_window" type="number" name="lstm_window" min="2" max="365" value="{{ $fieldValue('lstm_window') }}" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
-                            @error('lstm_window')
-                                <p class="pt-2 text-sm text-danger">{{ $message }}</p>
-                            @enderror
-                        </div>
+                                <div>
+                                    <label for="qmax" class="text-xs font-semibold uppercase tracking-wide text-muted">Qmax (ARIMA)</label>
+                                    <input id="qmax" type="number" name="qmax" min="0" max="6" value="{{ $fieldValue('qmax') }}" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
+                                    @error('qmax')
+                                        <p class="pt-2 text-sm text-danger">{{ $message }}</p>
+                                    @enderror
+                                </div>
 
-                        <div>
-                            <label for="n_layers" class="text-xs font-semibold uppercase tracking-wide text-muted">Jumlah layer LSTM</label>
-                            <input id="n_layers" type="number" name="n_layers" min="1" max="4" value="{{ $fieldValue('n_layers') }}" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
-                            @error('n_layers')
-                                <p class="pt-2 text-sm text-danger">{{ $message }}</p>
-                            @enderror
-                        </div>
+                                <div>
+                                    <label for="lstm_window" class="text-xs font-semibold uppercase tracking-wide text-muted">LSTM window</label>
+                                    <input id="lstm_window" type="number" name="lstm_window" min="2" max="365" value="{{ $fieldValue('lstm_window') }}" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
+                                    @error('lstm_window')
+                                        <p class="pt-2 text-sm text-danger">{{ $message }}</p>
+                                    @enderror
+                                </div>
 
-                        <div>
-                            <label for="train_split" class="text-xs font-semibold uppercase tracking-wide text-muted">Train split (0–1)</label>
-                            <input id="train_split" type="text" inputmode="decimal" name="train_split" value="{{ $fieldValue('train_split') }}" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
-                            @error('train_split')
-                                <p class="pt-2 text-sm text-danger">{{ $message }}</p>
-                            @enderror
-                        </div>
+                                <div>
+                                    <label for="n_layers" class="text-xs font-semibold uppercase tracking-wide text-muted">Jumlah layer LSTM</label>
+                                    <input id="n_layers" type="number" name="n_layers" min="1" max="4" value="{{ $fieldValue('n_layers') }}" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
+                                    @error('n_layers')
+                                        <p class="pt-2 text-sm text-danger">{{ $message }}</p>
+                                    @enderror
+                                </div>
 
-                        <div>
-                            <label for="seed" class="text-xs font-semibold uppercase tracking-wide text-muted">Seed</label>
-                            <input id="seed" type="number" name="seed" value="{{ $fieldValue('seed') }}" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
-                            @error('seed')
-                                <p class="pt-2 text-sm text-danger">{{ $message }}</p>
-                            @enderror
-                        </div>
+                                <div>
+                                    <label for="train_split" class="text-xs font-semibold uppercase tracking-wide text-muted">Train split (0–1)</label>
+                                    <input id="train_split" type="text" inputmode="decimal" name="train_split" value="{{ $fieldValue('train_split') }}" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
+                                    @error('train_split')
+                                        <p class="pt-2 text-sm text-danger">{{ $message }}</p>
+                                    @enderror
+                                </div>
 
-                        <div class="flex items-end">
-                            <button type="submit" :disabled="submitting" class="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-brand-strong px-4 text-xs font-semibold text-white transition-colors hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60">
-                                <span x-show="!submitting" class="inline-flex items-center gap-2">
-                                    <x-fas-chart-line class="size-[17px]" />
-                                    Latih model
-                                </span>
-                                <span x-show="submitting" x-cloak class="inline-flex items-center gap-2">
-                                    <x-fas-circle-notch class="size-[17px] animate-spin" />
-                                    Melatih… 30–60 detik, jangan tutup halaman
-                                </span>
-                            </button>
-                        </div>
+                                <div>
+                                    <label for="seed" class="text-xs font-semibold uppercase tracking-wide text-muted">Seed</label>
+                                    <input id="seed" type="number" name="seed" value="{{ $fieldValue('seed') }}" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
+                                    @error('seed')
+                                        <p class="pt-2 text-sm text-danger">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                            </div>
+
+                            <p class="pt-3 text-xs text-muted">Pelatihan berjalan langsung dan memakan waktu 30–60 detik. Jangan tutup halaman saat melatih.</p>
+                        </details>
                     </form>
                 </section>
 
-                @if ($trainResult)
-                    <section class="mt-6 rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card" aria-label="Hasil pelatihan terakhir">
-                        <h2 class="font-display text-lg font-bold text-ink">Hasil pelatihan</h2>
+                @if ($nextPrediction !== null)
+                    <section class="mt-6 rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card" aria-label="Prediksi periode berikutnya">
+                        <div class="flex flex-wrap items-center justify-between gap-4">
+                            <div>
+                                <p class="text-xs font-semibold uppercase tracking-wide text-muted">Prediksi Permintaan Periode Berikutnya</p>
+                                <p class="pt-1 font-display text-[28px] font-bold leading-[33.6px] text-ink">
+                                    {{ number_format((float) $nextPrediction['value'], 0, ',', '.') }} <span class="text-sm font-semibold text-muted">unit</span>
+                                </p>
+                                <p class="pt-1 text-xs text-muted">Total {{ (int) $nextPrediction['horizon'] }} hari prediksi ensemble.</p>
+                            </div>
 
-                        <dl class="grid gap-3 pt-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                            <div>
-                                <dt class="text-xs font-semibold uppercase tracking-wide text-muted">Order ARIMA</dt>
-                                <dd class="pt-1 font-semibold text-ink">
-                                    p={{ $arimaOrder['p'] ?? '-' }}, d={{ $arimaOrder['d'] ?? '-' }}, q={{ $arimaOrder['q'] ?? '-' }}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt class="text-xs font-semibold uppercase tracking-wide text-muted">AIC / BIC</dt>
-                                <dd class="pt-1 font-semibold text-ink">{{ $fmt($arimaOrder['AIC'] ?? null) }} / {{ $fmt($arimaOrder['BIC'] ?? null) }}</dd>
-                            </div>
-                            <div>
-                                <dt class="text-xs font-semibold uppercase tracking-wide text-muted">Bobot ensemble</dt>
-                                <dd class="pt-1 font-semibold text-ink">wA {{ $fmt($weights['wA'] ?? null) }} / wL {{ $fmt($weights['wL'] ?? null) }}</dd>
-                            </div>
-                            <div>
-                                <dt class="text-xs font-semibold uppercase tracking-wide text-muted">Metode</dt>
-                                <dd class="pt-1 font-semibold text-ink">{{ $weights['method'] ?? '-' }}</dd>
-                            </div>
-                        </dl>
+                            <div class="flex flex-wrap items-center gap-4">
+                                @if ($nextPrediction['delta'] !== null)
+                                    <p class="text-sm font-semibold {{ $nextPrediction['delta'] >= 0 ? 'text-success' : 'text-danger' }}">
+                                        {{ $nextPrediction['delta'] >= 0 ? '+' : '-' }}{{ number_format(abs((float) $nextPrediction['delta']), 1, ',', '.') }}%
+                                        <span class="block pt-0.5 text-[11px] font-normal text-muted">dibanding periode sebelumnya</span>
+                                    </p>
+                                @endif
 
-                        @if (! empty($resultMetrics))
-                            <h3 class="pt-6 text-sm font-bold text-ink">Metrik</h3>
-                            <div class="overflow-x-auto pt-2">
-                                <table class="w-full text-left text-sm">
-                                    <caption class="sr-only">Metrik per model hasil pelatihan</caption>
-                                    <thead>
-                                        <tr class="border-b-[0.667px] border-line text-muted">
-                                            <th scope="col" class="py-2 pe-4 font-semibold">Model</th>
-                                            <th scope="col" class="py-2 pe-4 font-semibold">MAE</th>
-                                            <th scope="col" class="py-2 pe-4 font-semibold">RMSE</th>
-                                            <th scope="col" class="py-2 pe-4 font-semibold">MAPE kondisional</th>
-                                            <th scope="col" class="py-2 pe-4 font-semibold">WAPE</th>
-                                            <th scope="col" class="py-2 pe-4 font-semibold">Coverage</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (['arima' => 'ARIMA', 'lstm' => 'LSTM', 'ensemble' => 'Ensemble'] as $key => $label)
-                                            @if (! empty($resultMetrics[$key]))
-                                                <tr class="border-b-[0.667px] border-line/60">
-                                                    <th scope="row" class="py-2 pe-4 font-medium text-ink">{{ $label }}</th>
-                                                    <td class="py-2 pe-4 text-muted">{{ $fmt($resultMetrics[$key]['mae'] ?? null) }}</td>
-                                                    <td class="py-2 pe-4 text-muted">{{ $fmt($resultMetrics[$key]['rmse'] ?? null) }}</td>
-                                                    <td class="py-2 pe-4 text-muted">{{ $fmt($resultMetrics[$key]['mape_conditional'] ?? null) }}</td>
-                                                    <td class="py-2 pe-4 text-muted">{{ $fmt($resultMetrics[$key]['wape'] ?? null) }}</td>
-                                                    <td class="py-2 text-muted">{{ $fmt($resultMetrics[$key]['mape_coverage'] ?? null) }}%</td>
-                                                </tr>
-                                            @endif
-                                        @endforeach
-                                    </tbody>
-                                </table>
+                                <a href="{{ route('rencana-produksi.index') }}" class="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-brand-strong px-4 text-xs font-semibold text-white transition-colors hover:bg-ink">
+                                    Gunakan sebagai Target Produksi
+                                </a>
                             </div>
-                        @endif
-
-                        @if (! empty($sampleDates) && ! empty($sampleValues))
-                            <h3 class="pt-6 text-sm font-bold text-ink">Contoh peramalan (ensemble)</h3>
-                            <ul class="grid gap-2 pt-2 text-sm sm:grid-cols-3">
-                                @foreach (array_slice($sampleDates, 0, 3) as $index => $date)
-                                    <li class="rounded-control border-[0.667px] border-line bg-canvas/60 p-3">
-                                        <span class="font-semibold text-ink">{{ $date }}</span>
-                                        <span class="text-muted">— {{ $fmt($sampleValues[$index] ?? null) }}</span>
-                                    </li>
-                                @endforeach
-                            </ul>
-                        @endif
+                        </div>
                     </section>
                 @endif
 
-                <section class="mt-6" aria-label="Hasil evaluasi peramalan">
-                    <h2 class="font-display text-lg font-bold text-ink">Evaluasi peramalan</h2>
+                @if (! empty($metricsByModel))
+                    <div class="mt-6 grid items-start gap-6 lg:grid-cols-3">
+                        <div class="space-y-6 lg:col-span-2">
+                            <x-forecast-chart
+                                :payload="$forecastChartPayload"
+                                :title="$chartTitle"
+                                :subtitle="$chartSubtitle"
+                            />
 
-                    @if (! empty($metricsByModel))
-                        <div class="grid gap-4 pt-4 sm:grid-cols-2 lg:grid-cols-3">
-                            @foreach (['arima' => 'ARIMA', 'lstm' => 'LSTM', 'ensemble' => 'Ensemble'] as $modelKey => $modelLabel)
-                                @if (isset($metricsByModel[$modelKey]))
-                                    <article class="rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card">
-                                        <h3 class="font-display text-base font-bold text-ink">{{ $modelLabel }}</h3>
-                                        <dl class="grid grid-cols-2 gap-x-4 gap-y-3 pt-4 text-sm">
-                                            <div>
-                                                <dt class="text-xs font-semibold uppercase tracking-wide text-muted">MAE</dt>
-                                                <dd class="pt-1 font-semibold text-ink">{{ $fmt($metricsByModel[$modelKey]['mae'] ?? null) }}</dd>
-                                            </div>
-                                            <div>
-                                                <dt class="text-xs font-semibold uppercase tracking-wide text-muted">RMSE</dt>
-                                                <dd class="pt-1 font-semibold text-ink">{{ $fmt($metricsByModel[$modelKey]['rmse'] ?? null) }}</dd>
-                                            </div>
-                                            <div>
-                                                <dt class="text-xs font-semibold uppercase tracking-wide text-muted">MAPE kondisional</dt>
-                                                <dd class="pt-1 font-semibold text-ink">{{ $fmt($metricsByModel[$modelKey]['mape_conditional'] ?? null) }}</dd>
-                                            </div>
-                                            <div>
-                                                <dt class="text-xs font-semibold uppercase tracking-wide text-muted">Cakupan</dt>
-                                                <dd class="pt-1 font-semibold text-ink">{{ $fmt($metricsByModel[$modelKey]['mape_coverage'] ?? null) }}%</dd>
-                                            </div>
-                                            <div>
-                                                <dt class="text-xs font-semibold uppercase tracking-wide text-muted">WAPE</dt>
-                                                <dd class="pt-1 font-semibold text-ink">{{ $fmt($metricsByModel[$modelKey]['wape'] ?? null) }}</dd>
-                                            </div>
-                                            <div>
-                                                <dt class="text-xs font-semibold uppercase tracking-wide text-muted">MASE</dt>
-                                                <dd class="pt-1 font-semibold text-ink">{{ $fmt($metricsByModel[$modelKey]['mase'] ?? null) }}</dd>
-                                            </div>
-                                        </dl>
-                                    </article>
-                                @endif
-                            @endforeach
+                            <section class="rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card" aria-label="Evaluasi Performa Model">
+                                <h2 class="font-display text-lg font-bold text-ink">Evaluasi Performa Model</h2>
+
+                                <div class="overflow-x-auto pt-4">
+                                    <table class="w-full text-left text-sm">
+                                        <caption class="sr-only">Evaluasi performa model peramalan</caption>
+                                        <thead>
+                                            <tr class="border-b-[0.667px] border-line text-muted">
+                                                <th scope="col" class="py-2 pe-4 font-semibold">Model</th>
+                                                <th scope="col" class="py-2 pe-4 font-semibold">MAPE</th>
+                                                <th scope="col" class="py-2 pe-4 font-semibold">RMSE</th>
+                                                <th scope="col" class="py-2 font-semibold">Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (['arima' => $arimaLabel ?? 'ARIMA', 'lstm' => 'LSTM', 'ensemble' => 'Ensemble'] as $modelKey => $modelLabel)
+                                                @if (isset($metricsByModel[$modelKey]))
+                                                    @php $status = $modelStatus($modelKey); @endphp
+                                                    <tr class="border-b-[0.667px] border-line/60">
+                                                        <th scope="row" class="py-3 pe-4 font-medium text-ink">{{ $modelLabel }}</th>
+                                                        <td class="py-3 pe-4 text-muted">{{ $fmtMape($metricsByModel[$modelKey]['mape_conditional'] ?? null) }}</td>
+                                                        <td class="py-3 pe-4 text-muted">{{ $fmtRmse($metricsByModel[$modelKey]['rmse'] ?? null) }}</td>
+                                                        <td class="py-3">
+                                                            @if ($status !== null)
+                                                                <x-badge :tone="$status['tone']" :icon="$status['icon']">{{ $status['label'] }}</x-badge>
+                                                            @else
+                                                                <span class="text-muted">—</span>
+                                                            @endif
+                                                        </td>
+                                                    </tr>
+                                                @endif
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </section>
                         </div>
 
-                        @if (! empty($ensembleWeights))
-                            <p class="pt-4 text-sm text-muted">
-                                Bobot ensemble: wA {{ $fmt($ensembleWeights['wA'] ?? null) }} / wL {{ $fmt($ensembleWeights['wL'] ?? null) }} ({{ $ensembleWeights['method'] ?? '-' }})
-                            </p>
-                        @endif
+                        <section class="rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card" aria-label="Riwayat Model Terakhir">
+                            <h2 class="font-display text-lg font-bold text-ink">Riwayat Model Terakhir</h2>
+                            <p class="pt-1 text-sm text-muted">3 eksekusi terkini.</p>
 
-                        <div class="pt-6">
-                            <x-forecast-chart :payload="$forecastChartPayload" />
-                        </div>
-                    @else
-                        <div class="mt-4 rounded-card border-[0.667px] border-line bg-surface p-6 text-sm text-muted shadow-card">
-                            Belum ada hasil latih — jalankan pelatihan di atas terlebih dahulu.
-                        </div>
-                    @endif
-                </section>
+                            @if ($recentRuns->isNotEmpty())
+                                <ul class="divide-y-[0.667px] divide-line/60 pt-4">
+                                    @foreach ($recentRuns as $run)
+                                        <li class="flex items-center justify-between gap-3 py-3 text-sm">
+                                            <span class="font-medium text-ink">{{ $run->created_at?->locale('id')->translatedFormat('d M Y, H:i') }}</span>
+                                            <span class="text-muted">Horizon {{ $run->horizon }} hari</span>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            @else
+                                <p class="pt-4 text-sm text-muted">Belum ada riwayat model.</p>
+                            @endif
+                        </section>
+                    </div>
+                @else
+                    <div class="mt-6 rounded-card border-[0.667px] border-line bg-surface p-6 text-sm text-muted shadow-card">
+                        Belum ada hasil latih — jalankan pelatihan di atas terlebih dahulu.
+                    </div>
+                @endif
             @endif
         </div>
     </div>

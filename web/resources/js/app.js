@@ -239,6 +239,17 @@ Alpine.data('forecastChart', (config = {}) => {
             chart = null;
         },
 
+        exportChart() {
+            if (! chart) {
+                return;
+            }
+
+            const link = document.createElement('a');
+            link.href = chart.toBase64Image('image/png', 1);
+            link.download = 'perbandingan-forecasting.png';
+            link.click();
+        },
+
         render() {
             const canvas = this.$refs.canvas;
 
@@ -248,6 +259,7 @@ Alpine.data('forecastChart', (config = {}) => {
 
             const data = JSON.parse(JSON.stringify(this.payload || {}));
             const labels = data.labels ?? [];
+            const splitIndex = data.split_index ?? null;
             const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
             const datasets = [
@@ -268,6 +280,7 @@ Alpine.data('forecastChart', (config = {}) => {
                     borderColor: colors.brandStrong,
                     backgroundColor: colors.brandStrong,
                     borderWidth: 2,
+                    borderDash: [5, 4],
                     pointRadius: 0,
                     pointHoverRadius: 3,
                     tension: 0.35,
@@ -279,6 +292,7 @@ Alpine.data('forecastChart', (config = {}) => {
                     borderColor: colors.brandMid,
                     backgroundColor: colors.brandMid,
                     borderWidth: 2,
+                    borderDash: [5, 4],
                     pointRadius: 0,
                     pointHoverRadius: 3,
                     tension: 0.35,
@@ -295,7 +309,59 @@ Alpine.data('forecastChart', (config = {}) => {
                     tension: 0.35,
                     spanGaps: true,
                 },
+                {
+                    label: 'Batas bawah',
+                    data: data.lower ?? [],
+                    borderColor: 'transparent',
+                    backgroundColor: 'transparent',
+                    borderWidth: 0,
+                    pointRadius: 0,
+                    pointHoverRadius: 0,
+                    tension: 0.35,
+                    spanGaps: true,
+                },
+                {
+                    label: 'Batas atas',
+                    data: data.upper ?? [],
+                    borderColor: 'transparent',
+                    backgroundColor: 'rgba(72, 147, 198, 0.14)',
+                    borderWidth: 0,
+                    pointRadius: 0,
+                    pointHoverRadius: 0,
+                    tension: 0.35,
+                    spanGaps: true,
+                    fill: '-1',
+                },
             ];
+
+            const splitLinePlugin = {
+                id: 'splitLine',
+                afterDatasetsDraw(chartInstance) {
+                    if (splitIndex === null || splitIndex === undefined || splitIndex < 0 || splitIndex >= labels.length) {
+                        return;
+                    }
+
+                    const labelsMeta = chartInstance.getDatasetMeta(0);
+                    const x = labelsMeta.data[splitIndex]?.x;
+
+                    if (x === undefined) {
+                        return;
+                    }
+
+                    const { ctx, chartArea } = chartInstance;
+                    ctx.save();
+                    ctx.strokeStyle = colors.muted;
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(x, chartArea.top);
+                    ctx.lineTo(x, chartArea.bottom);
+                    ctx.stroke();
+                    ctx.fillStyle = colors.muted;
+                    ctx.font = '10px Inter';
+                    ctx.fillText('Saat ini', x + 4, chartArea.top + 12);
+                    ctx.restore();
+                },
+            };
 
             if (chart) {
                 chart.data.labels = labels;
@@ -313,6 +379,7 @@ Alpine.data('forecastChart', (config = {}) => {
                     labels,
                     datasets,
                 },
+                plugins: [splitLinePlugin],
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,

@@ -29,6 +29,9 @@ class ProductionPlanController extends Controller
         $lineId = (string) config('services.sim.line_id');
 
         $constraints = null;
+        $lineName = $lineId;
+        $workerCapacity = null;
+        $machineCapacity = null;
 
         try {
             $line = $client->line($lineId);
@@ -41,6 +44,34 @@ class ProductionPlanController extends Controller
                     'Rmin' => $lineConfig['Rmin'] ?? null,
                     'Rmax' => $lineConfig['Rmax'] ?? null,
                 ];
+
+                if (is_string($lineConfig['name'] ?? null) && trim($lineConfig['name']) !== '') {
+                    $lineName = trim($lineConfig['name']);
+                }
+
+                $processes = is_array($lineConfig['processes'] ?? null) ? $lineConfig['processes'] : [];
+
+                if ($processes !== []) {
+                    $workers = 0;
+                    $machines = 0;
+                    $complete = true;
+
+                    foreach ($processes as $process) {
+                        if (! is_array($process) || ! isset($process['Lmax'], $process['Mmax'])
+                            || ! is_numeric($process['Lmax']) || ! is_numeric($process['Mmax'])) {
+                            $complete = false;
+                            break;
+                        }
+
+                        $workers += (int) $process['Lmax'];
+                        $machines += (int) $process['Mmax'];
+                    }
+
+                    if ($complete) {
+                        $workerCapacity = $workers;
+                        $machineCapacity = $machines;
+                    }
+                }
             }
         } catch (SimulationServiceException) {
             $constraints = null;
@@ -48,6 +79,9 @@ class ProductionPlanController extends Controller
 
         return view('rencana_produksi', [
             'constraints' => $constraints,
+            'lineName' => $lineName,
+            'workerCapacity' => $workerCapacity,
+            'machineCapacity' => $machineCapacity,
             'defaults' => [
                 'S' => config('planoptima.plan.S'),
                 'I' => config('planoptima.plan.I'),

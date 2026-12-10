@@ -12,6 +12,7 @@ use App\Services\SimulationServiceClient;
 use App\Support\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Throwable;
 
@@ -26,6 +27,9 @@ class ForecastController extends Controller
         $trainResult = is_array($trainResult) ? $trainResult : null;
         $forecastMetrics = null;
         $forecastChartPayload = $this->emptyForecastChartPayload();
+        $nextPrediction = null;
+        [$datasetLabel, $productLabel, $periodWeeks, $arimaLabel] = $this->filterLabels($lineId);
+        $recentRuns = $this->recentRuns($lineId);
 
         try {
             $series = $client->demandSeries($lineId, 12);
@@ -35,11 +39,13 @@ class ForecastController extends Controller
             } else {
                 $forecastMetrics = $client->forecastMetrics($lineId);
                 $forecastChartPayload = $this->buildForecastChartPayload($series, $forecastMetrics);
+                $nextPrediction = $this->buildNextPrediction($series, $forecastMetrics);
             }
         } catch (SimulationServiceException) {
             $state = 'unavailable';
             $forecastMetrics = null;
             $forecastChartPayload = $this->emptyForecastChartPayload();
+            $nextPrediction = null;
         }
 
         return view('demand_forecasting', [
@@ -47,6 +53,12 @@ class ForecastController extends Controller
             'trainResult' => $trainResult,
             'forecastMetrics' => $forecastMetrics,
             'forecastChartPayload' => $forecastChartPayload,
+            'nextPrediction' => $nextPrediction,
+            'datasetLabel' => $datasetLabel,
+            'productLabel' => $productLabel,
+            'periodWeeks' => $periodWeeks,
+            'arimaLabel' => $arimaLabel,
+            'recentRuns' => $recentRuns,
         ]);
     }
 
@@ -156,7 +168,113 @@ class ForecastController extends Controller
     }
 
     /**
-     * @return array{labels: array<int, string>, actual: array<int, mixed>, y_arima: array<int, mixed>, y_lstm: array<int, mixed>, y_ensemble: array<int, mixed>}
+     * @return array{datasetLabel: ?string, productLabel: string, periodWeeks: ?int, arimaLabel: string}
+     */
+    private function filterLabels(string $lineId): array
+    {
+        $productionLine = ProductionLine::query()
+            ->where('line_id', $lineId)
+            ->first();
+
+        $dataset = $productionLine === null
+            ? null
+            : DemandDataset::query()
+                ->where('production_line_id', $productionLine->id)
+                ->latest('id')
+                ->first();
+
+        $datasetLabel = null;
+        $periodWeeks = null;
+
+        if ($dataset !== null && $dataset->date_start !== null && $dataset->date_end !== null) {
+            $datasetLabel = 'Permintaan '.$dataset->date_start->format('Y').'-'.$dataset->date_end->format('Y');
+            $periodWeeks = (int) round($dataset->date_start->diffInDays($dataset->date_end) / 7);
+        }
+
+        $arimaLabel = 'ARIMA';
+
+        if ($productionLine !== null) {
+            $latestRun = ForecastRun::query()
+                ->where('production_line_id', $productionLine->id)
+                ->where('status', ForecastStatus::Completed)
+                ->latest('id')
+                ->first();
+
+            $order = $latestRun?->arima_order;
+
+            if (is_array($order) && isset($order['p'], $order['d'], $order['q'])) {
+                $arimaLabel = "ARIMA({$order['p']},{$order['d']},{$order['q']})";
+            }
+        }
+
+        return [
+            $datasetLabel,
+            $productionLine?->name ?? (string) config('planoptima.facility_name'),
+            $periodWeeks,
+            $arimaLabel,
+        ];
+    }
+
+    /**
+     * @return Collection<int, ForecastRun>
+     */
+    private function recentRuns(string $lineId): Collection
+    {
+        $productionLine = ProductionLine::query()
+            ->where('line_id', $lineId)
+            ->first();
+
+        if ($productionLine === null) {
+            return collect();
+        }
+
+        return ForecastRun::query()
+            ->where('production_line_id', $productionLine->id)
+            ->where('status', ForecastStatus::Completed)
+            ->latest('id')
+            ->limit(3)
+            ->get();
+    }
+
+    /**
+     * Next-period headline from the saved forecast: summed ensemble over the
+     * horizon, and a delta vs the last equal-length run of actuals. The delta
+     * is null when there are not enough actuals to compare honestly.
+     *
+     * @param  array<string, mixed>  $series
+     * @param  array<string, mixed>|null  $forecastMetrics
+     * @return array{value: float, horizon: int, delta: ?float}|null
+     */
+    private function buildNextPrediction(array $series, ?array $forecastMetrics): ?array
+    {
+        $forecasts = is_array($forecastMetrics['forecasts'] ?? null) ? $forecastMetrics['forecasts'] : [];
+        $values = is_array($forecasts['y_ensemble'] ?? null) ? $forecasts['y_ensemble'] : [];
+        $numeric = array_values(array_filter($values, fn ($value) => is_numeric($value)));
+
+        if ($numeric === []) {
+            return null;
+        }
+
+        $horizon = count($numeric);
+        $value = array_sum(array_map('floatval', $numeric));
+        $delta = null;
+
+        $actual = is_array($series['actual'] ?? null) ? $series['actual'] : [];
+        $actualNumeric = array_values(array_filter($actual, fn ($item) => is_numeric($item)));
+
+        if (count($actualNumeric) >= $horizon) {
+            $lastActual = array_sum(array_map('floatval', array_slice($actualNumeric, -$horizon)));
+
+            if ($lastActual > 0) {
+                $delta = ($value - $lastActual) / $lastActual * 100;
+            }
+        }
+
+        return ['value' => (float) $value, 'horizon' => $horizon, 'delta' => $delta];
+    }
+
+    /**
+     * @return array{labels: array<int, string>, actual: array<int, mixed>, y_arima: array<int, mixed>, y_lstm: array<int, mixed>, y_ensemble: array<int, mixed>, lower: array<int, mixed>, upper: array<int, mixed>, e_alpha: ?float, split_index: ?int}
      */
     private function emptyForecastChartPayload(): array
     {
@@ -166,6 +284,10 @@ class ForecastController extends Controller
             'y_arima' => [],
             'y_lstm' => [],
             'y_ensemble' => [],
+            'lower' => [],
+            'upper' => [],
+            'e_alpha' => null,
+            'split_index' => null,
         ];
     }
 
@@ -177,7 +299,7 @@ class ForecastController extends Controller
      *
      * @param  array<string, mixed>  $series
      * @param  array<string, mixed>|null  $forecastMetrics
-     * @return array{labels: array<int, string>, actual: array<int, mixed>, y_arima: array<int, mixed>, y_lstm: array<int, mixed>, y_ensemble: array<int, mixed>}
+     * @return array{labels: array<int, string>, actual: array<int, mixed>, y_arima: array<int, mixed>, y_lstm: array<int, mixed>, y_ensemble: array<int, mixed>, lower: array<int, mixed>, upper: array<int, mixed>, e_alpha: ?float, split_index: ?int}
      */
     private function buildForecastChartPayload(array $series, ?array $forecastMetrics): array
     {
@@ -215,14 +337,30 @@ class ForecastController extends Controller
             'y_ensemble' => $this->forecastValuesByDate($forecasts['y_ensemble'] ?? null, $forecastDates),
         ];
 
+        $eAlpha = is_numeric($forecasts['e_alpha'] ?? null) ? (float) $forecasts['e_alpha'] : null;
+        $forecastDateSet = array_flip(array_map('strval', $forecastDates));
+
         $payload = $this->emptyForecastChartPayload();
         $payload['labels'] = $labels;
+        $payload['e_alpha'] = $eAlpha;
 
-        foreach ($labels as $label) {
+        foreach ($labels as $index => $label) {
             $payload['actual'][] = $actualByDate[$label] ?? null;
 
             foreach (array_keys($forecastSeries) as $key) {
                 $payload[$key][] = $forecastSeries[$key][$label] ?? null;
+            }
+
+            $ensemble = $forecastSeries['y_ensemble'][$label] ?? null;
+            $payload['lower'][] = is_numeric($ensemble) && $eAlpha !== null
+                ? max(0.0, (float) $ensemble - $eAlpha)
+                : null;
+            $payload['upper'][] = is_numeric($ensemble) && $eAlpha !== null
+                ? (float) $ensemble + $eAlpha
+                : null;
+
+            if ($payload['split_index'] === null && isset($forecastDateSet[$label])) {
+                $payload['split_index'] = $index;
             }
         }
 

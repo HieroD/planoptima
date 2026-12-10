@@ -133,7 +133,7 @@ it('shows the train form with defaults when a dataset exists', function () {
         ->assertSee('name="pmax"', false)
         ->assertSee('name="horizon"', false)
         ->assertSee('name="train_split"', false)
-        ->assertSee('Melatih… 30–60 detik, jangan tutup halaman', false);
+        ->assertSee('Melatih… 30–60 detik', false);
 });
 
 it('trains with valid params and shows the results summary', function () {
@@ -165,18 +165,16 @@ it('trains with valid params and shows the results summary', function () {
 
     $response = $this->get('/demand-forecasting')
         ->assertOk()
-        ->assertSee('p=1')
-        ->assertSee('0,6')
-        ->assertSee('109,5')
-        ->assertSee('2025-09-02');
+        ->assertSee('333')
+        ->assertSee('unit')
+        ->assertSee('Rekomendasi Terbaik');
     $content = $response->getContent();
-    $arimaRowStart = strpos($content, '>ARIMA<');
+    $tableStart = strpos($content, 'Evaluasi Performa Model');
+    $arimaRowStart = strpos($content, '>ARIMA<', $tableStart);
     $arimaRowEnd = strpos($content, '</tr>', $arimaRowStart);
     $arimaRow = substr($content, $arimaRowStart, $arimaRowEnd - $arimaRowStart);
 
-    expect($arimaRow)->toContain('—')
-        ->and($arimaRow)->toContain('0,80%')
-        ->and(substr_count($response->getContent(), '—'))->toBeGreaterThan(1);
+    expect($arimaRow)->toContain('—');
 });
 
 it('rejects out-of-range params without sending anything to FastAPI', function () {
@@ -309,7 +307,7 @@ it('redirects with the dataset banner without training when no dataset row exist
     expect(ForecastRun::count())->toBe(0);
 });
 
-it('renders metric cards and the forecast chart from the forecast metrics payload', function () {
+it('renders the evaluation table and forecast chart from the forecast metrics payload', function () {
     Http::fake([
         'sim.test/lines/butter-bun/demand/series*' => Http::response(fcSeriesPayload(true, ['2025-08-31', '2025-09-01'], [100, 105])),
         '*/forecast/metrics' => Http::response(fcMetricsPayload()),
@@ -317,9 +315,11 @@ it('renders metric cards and the forecast chart from the forecast metrics payloa
 
     $this->get('/demand-forecasting')
         ->assertOk()
-        ->assertSee('9,27')
-        ->assertSee('10,87')
+        ->assertSee('9,27%')
+        ->assertSee('2,3')
         ->assertSee('Ensemble')
+        ->assertSee('Ekspor Grafik')
+        ->assertSee('Perbandingan Model Forecasting')
         ->assertSee('109.5');
 
     Http::assertSentCount(2);
@@ -335,10 +335,11 @@ it('shows the train-first empty state when forecast metrics are missing', functi
         ->assertOk()
         ->assertSee('Belum ada hasil latih')
         ->assertSee('name="pmax"', false)
+        ->assertDontSee('Evaluasi Performa Model')
         ->assertDontSee('forecastChart', false);
 });
 
-it('renders a dash for a null mape_conditional metric', function () {
+it('renders a dash for a null mape_conditional metric in the evaluation table', function () {
     $metrics = fcMetricsPayload();
     $metrics['ensemble']['mape_conditional'] = null;
 
@@ -349,12 +350,13 @@ it('renders a dash for a null mape_conditional metric', function () {
 
     $response = $this->get('/demand-forecasting')->assertOk();
     $content = $response->getContent();
-    $cardStart = strpos($content, '>Ensemble<');
-    $cardEnd = strpos($content, '</article>', $cardStart);
-    $card = substr($content, $cardStart, $cardEnd - $cardStart);
+    $tableStart = strpos($content, 'Evaluasi Performa Model');
+    $rowStart = strpos($content, '>Ensemble<', $tableStart);
+    $rowEnd = strpos($content, '</tr>', $rowStart);
+    $row = substr($content, $rowStart, $rowEnd - $rowStart);
 
-    expect($card)->toContain('—')
-        ->and($card)->not->toContain('9,27');
+    expect($row)->toContain('—')
+        ->and($row)->not->toContain('9,27');
 });
 
 it('extends the chart axis beyond the series window with date-aligned series', function () {
@@ -384,7 +386,12 @@ it('extends the chart axis beyond the series window with date-aligned series', f
         ->and($payload['actual'])->toEqual([100, 105, 110, null, null, null, null])
         ->and($payload['y_ensemble'][2])->toBeNull()
         ->and($payload['y_ensemble'][3])->toBe(109.5)
-        ->and((float) $payload['y_arima'][6])->toBe(112.0);
+        ->and((float) $payload['y_arima'][6])->toBe(112.0)
+        ->and($payload['split_index'])->toBe(3)
+        ->and((float) $payload['lower'][3])->toBe(97.0)
+        ->and((float) $payload['upper'][3])->toBe(122.0)
+        ->and($payload['lower'][2])->toBeNull()
+        ->and((float) $payload['e_alpha'])->toBe(12.5);
 });
 
 it('still renders the ensemble series when arima is missing and lstm is shorter', function () {
@@ -421,16 +428,17 @@ it('renders dashes for an all-null lstm metric set without affecting the ensembl
 
     $response = $this->get('/demand-forecasting')->assertOk();
     $content = $response->getContent();
-    $lstmStart = strpos($content, '>LSTM<');
-    $lstmEnd = strpos($content, '</article>', $lstmStart);
-    $lstmCard = substr($content, $lstmStart, $lstmEnd - $lstmStart);
-    $ensembleStart = strpos($content, '>Ensemble<');
-    $ensembleEnd = strpos($content, '</article>', $ensembleStart);
-    $ensembleCard = substr($content, $ensembleStart, $ensembleEnd - $ensembleStart);
+    $tableStart = strpos($content, 'Evaluasi Performa Model');
+    $lstmStart = strpos($content, '>LSTM<', $tableStart);
+    $lstmEnd = strpos($content, '</tr>', $lstmStart);
+    $lstmRow = substr($content, $lstmStart, $lstmEnd - $lstmStart);
+    $ensembleStart = strpos($content, '>Ensemble<', $tableStart);
+    $ensembleEnd = strpos($content, '</tr>', $ensembleStart);
+    $ensembleRow = substr($content, $ensembleStart, $ensembleEnd - $ensembleStart);
 
-    expect($lstmCard)->toContain('—')
-        ->and($ensembleCard)->toContain('9,27')
-        ->and($ensembleCard)->not->toContain('—');
+    expect($lstmRow)->toContain('—')
+        ->and($ensembleRow)->toContain('9,27%')
+        ->and($ensembleRow)->not->toContain('—');
 });
 
 it('shows the unavailable state when the metrics endpoint fails', function () {

@@ -33,6 +33,11 @@ function planLinePayload(array $overrides = []): array
             'Tmax' => 8,
             'Rmin' => 500,
             'Rmax' => 5000,
+            'processes' => array_map(
+                fn (int $lmax, int $mmax): array => ['Lmax' => $lmax, 'Mmax' => $mmax],
+                [3, 3, 3, 12, 10, 5],
+                [3, 2, 0, 0, 0, 5],
+            ),
         ], $overrides),
         'trained' => true,
     ];
@@ -135,10 +140,31 @@ it('renders the plan form with config defaults and the constraint strip', functi
         ->assertSee('name="target_source"', false)
         ->assertSee('name="alpha"', false)
         ->assertSee('value="0,9"', false)
-        ->assertSee('Skor Batas Operasional', false)
+        ->assertSee('Identitas Skenario', false)
+        ->assertSee('Mode Target Produksi', false)
+        ->assertSee('Batasan Operasional', false)
+        ->assertSee('Ringkasan Parameter', false)
+        ->assertSee('Jalankan Optimasi', false)
+        ->assertSee('butter-bun-line', false)
+        ->assertSee('36 orang', false)
+        ->assertSee('10 unit', false)
+        ->assertDontSee('Simpan Draft Skenario', false)
+        ->assertDontSee('Prioritas Optimasi', false)
         ->assertSee('8', false)
         ->assertSee('500', false)
         ->assertSee('5.000', false);
+});
+
+it('keeps the form x-data expression intact in the rendered attribute', function () {
+    Http::fake([
+        'sim.test/lines/butter-bun' => Http::response(planLinePayload()),
+    ]);
+
+    $html = $this->get('/rencana-produksi')->assertOk()->getContent();
+
+    // The inline Alpine object lives in a double-quoted attribute; a raw "
+    // inside it truncates the expression and kills the whole component.
+    expect($html)->toMatch('/<form[^>]*x-data="[^"]*meta\[name=&quot;csrf-token&quot;\][^"]*"/s');
 });
 
 it('shows unavailable constraint values when the line lookup fails', function () {
@@ -148,7 +174,8 @@ it('shows unavailable constraint values when the line lookup fails', function ()
 
     $this->get('/rencana-produksi')
         ->assertOk()
-        ->assertSee('Tidak tersedia', false);
+        ->assertSee('Tidak tersedia', false)
+        ->assertSee('butter-bun', false);
 });
 
 it('previews the weekly target and echoes the converted values', function () {
