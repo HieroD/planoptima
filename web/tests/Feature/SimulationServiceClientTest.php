@@ -183,6 +183,104 @@ test('trainForecast throws unavailable when the service is unreachable', functio
     simulationClient()->trainForecast('butter-bun', trainParams());
 })->throws(SimulationServiceException::class, 'Layanan simulasi tidak tersedia.');
 
+function planPayload(): array
+{
+    return [
+        'target_yield' => null,
+        'target_source' => 'forecast',
+        'S' => 0,
+        'I' => 50,
+        'batch' => null,
+        'alpha' => 0.9,
+        'forecast_horizon' => 7,
+    ];
+}
+
+function planResponsePayload(): array
+{
+    return [
+        'line_id' => 'butter-bun',
+        'target_yield' => 820,
+        'result_yield' => 825,
+        'gap' => 5,
+        'toper' => 7.4,
+        'cost' => 18450,
+        'xl' => [2, 1, 2, 1, 1, 1],
+        'xm' => [2, 1, 2, 1, 1, 1],
+        'Lact' => 18,
+        'Mact' => 11,
+    ];
+}
+
+test('runPlan sends plan payload and returns response', function () {
+    Http::fake(['*/plan' => Http::response(planResponsePayload(), 200)]);
+    Http::preventStrayRequests();
+
+    $result = simulationClient()->runPlan('butter-bun', planPayload());
+
+    expect($result['target_yield'])->toBe(820)
+        ->and($result['gap'])->toBe(5);
+    Http::assertSent(function ($request) {
+        return str_contains($request->url(), '/lines/butter-bun/plan')
+            && $request->method() === 'POST'
+            && $request->data()['target_source'] === 'forecast'
+            && array_key_exists('target_yield', $request->data())
+            && $request->data()['target_yield'] === null
+            && $request->data()['batch'] === null;
+    });
+});
+
+test('runPlan returns null when the line does not exist', function () {
+    Http::fake(['*/plan' => Http::response(['detail' => 'Line not found'], 404)]);
+    Http::preventStrayRequests();
+
+    expect(simulationClient()->runPlan('missing', planPayload()))->toBeNull();
+});
+
+test('runPlan throws with the service detail on a bad request', function () {
+    Http::fake(['*/plan' => Http::response(['detail' => 'No forecast, train first'], 400)]);
+    Http::preventStrayRequests();
+
+    simulationClient()->runPlan('butter-bun', planPayload());
+})->throws(SimulationServiceException::class, 'No forecast, train first');
+
+test('runPlan flattens 422 list detail into loc and msg', function () {
+    Http::fake([
+        '*/plan' => Http::response([
+            'detail' => [
+                ['loc' => ['body', 'batch'], 'msg' => 'Input should be greater than or equal to 1'],
+            ],
+        ], 422),
+    ]);
+    Http::preventStrayRequests();
+
+    simulationClient()->runPlan('butter-bun', planPayload());
+})->throws(SimulationServiceException::class, 'body.batch: Input should be greater than or equal to 1');
+
+test('runPlan throws unavailable when the service is unreachable', function () {
+    Http::fake(fn () => throw new ConnectionException('Connection timed out'));
+    Http::preventStrayRequests();
+
+    simulationClient()->runPlan('butter-bun', planPayload());
+})->throws(SimulationServiceException::class, 'Layanan simulasi tidak tersedia.');
+
+test('toTarget sends null batch when batch is null', function () {
+    Http::fake(['*/forecast/to-target' => Http::response(['Q_star_batch' => 700], 200)]);
+    Http::preventStrayRequests();
+
+    $result = simulationClient()->toTarget('butter-bun', batch: null);
+
+    expect($result['Q_star_batch'])->toBe(700);
+    Http::assertSent(fn ($r) => array_key_exists('batch', $r->data()) && $r->data()['batch'] === null);
+});
+
+test('toTarget throws with the service detail on a bad request', function () {
+    Http::fake(['*/forecast/to-target' => Http::response(['detail' => 'No forecast, train first'], 400)]);
+    Http::preventStrayRequests();
+
+    simulationClient()->toTarget('butter-bun', batch: null);
+})->throws(SimulationServiceException::class, 'No forecast, train first');
+
 test('forecastMetrics returns metrics and forecasts', function () {
     Http::fake(['*/forecast/metrics' => Http::response([
         'arima' => ['mae' => 2.4],
@@ -204,3 +302,101 @@ test('forecastMetrics returns null when no forecast has been trained', function 
 
     expect(simulationClient()->forecastMetrics('butter-bun'))->toBeNull();
 });
+
+/** @return array<string, mixed> */
+function grandConfigPayload(): array
+{
+    return [
+        'name' => 'butter-bun-line',
+        'processes' => [
+            [
+                'rho' => 3200, 'alpha' => 7, 'beta' => 91, 'tau_ut' => 0, 'tau_bt' => 1,
+                't_ut' => 0, 't_bt' => 1, 't_set' => 0.1, 'Mmax' => 3, 'Mmin' => 1,
+                'Mlabor' => 0, 'Lmax' => 3, 'Lmin' => 1, 'Lm' => 1, 'Omega_l' => 0,
+                'Omega_lom' => 1, 'Omega_lmi' => 0, 'CMdaily' => 80,
+            ],
+        ],
+        'CLdaily' => 300.0,
+        'Tmax' => 18.0,
+        'Rmin' => 900,
+        'Rmax' => 1700,
+        'train_n_samples' => 1000,
+        'train_splits' => [0.25, 0.5, 0.75],
+    ];
+}
+
+test('updateLine puts the bare grand config and returns the train response', function () {
+    Http::fake(['*/lines/butter-bun' => Http::response([
+        'line_id' => 'butter-bun',
+        'train' => ['line_id' => 'butter-bun', 'n_samples' => 1000],
+    ], 200)]);
+    Http::preventStrayRequests();
+
+    $result = simulationClient()->updateLine('butter-bun', grandConfigPayload());
+
+    expect($result['line_id'])->toBe('butter-bun')
+        ->and($result['train']['n_samples'])->toBe(1000);
+    Http::assertSent(function ($request) {
+        return str_contains($request->url(), '/lines/butter-bun')
+            && $request->method() === 'PUT'
+            && ! array_key_exists('config', $request->data())
+            && array_keys($request->data()) === ['name', 'processes', 'CLdaily', 'Tmax', 'Rmin', 'Rmax', 'train_n_samples', 'train_splits']
+            && $request->data()['name'] === 'butter-bun-line'
+            && $request->data()['Rmax'] === 1700;
+    });
+});
+
+test('updateLine flattens 422 list detail into loc and msg', function () {
+    Http::fake([
+        '*/lines/butter-bun' => Http::response([
+            'detail' => [
+                ['loc' => ['body', 'name'], 'msg' => 'String should have at least 1 character(s)'],
+                ['loc' => ['body', 'Rmin'], 'msg' => 'Input should be greater than or equal to 0'],
+            ],
+        ], 422),
+    ]);
+    Http::preventStrayRequests();
+
+    simulationClient()->updateLine('butter-bun', grandConfigPayload());
+})->throws(SimulationServiceException::class, 'body.name: String should have at least 1 character(s); body.Rmin: Input should be greater than or equal to 0');
+
+test('updateLine throws with the service detail on a training failure', function () {
+    Http::fake(['*/lines/butter-bun' => Http::response(['detail' => 'Training failed after update: boom'], 500)]);
+    Http::preventStrayRequests();
+
+    simulationClient()->updateLine('butter-bun', grandConfigPayload());
+})->throws(SimulationServiceException::class, 'Training failed after update: boom');
+
+test('updateLine throws unavailable when the service is unreachable', function () {
+    Http::fake(fn () => throw new ConnectionException('Connection timed out'));
+    Http::preventStrayRequests();
+
+    simulationClient()->updateLine('butter-bun', grandConfigPayload());
+})->throws(SimulationServiceException::class, 'Layanan simulasi tidak tersedia.');
+
+test('staffingsSample returns the server count and sample verbatim', function () {
+    Http::fake([
+        '*/lines/butter-bun/staffings' => Http::response([
+            'count' => 37,
+            'sample' => [['xl' => [1, 2, 3], 'xm' => [0, 1, 0]]],
+        ], 200),
+    ]);
+    Http::preventStrayRequests();
+
+    expect(simulationClient()->staffingsSample('butter-bun'))
+        ->toMatchArray(['count' => 37, 'sample' => [['xl' => [1, 2, 3], 'xm' => [0, 1, 0]]]]);
+});
+
+test('staffingsSample returns null when the line does not exist', function () {
+    Http::fake(['*/lines/missing/staffings' => Http::response(['detail' => 'Line not found'], 404)]);
+    Http::preventStrayRequests();
+
+    expect(simulationClient()->staffingsSample('missing'))->toBeNull();
+});
+
+test('staffingsSample throws on a server error', function () {
+    Http::fake(['*/lines/butter-bun/staffings' => Http::response(['detail' => 'boom'], 500)]);
+    Http::preventStrayRequests();
+
+    simulationClient()->staffingsSample('butter-bun');
+})->throws(SimulationServiceException::class);

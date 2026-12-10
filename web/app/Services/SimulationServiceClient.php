@@ -24,6 +24,41 @@ class SimulationServiceClient
     }
 
     /**
+     * Saves the bare GrandConfig (no wrapper) via PUT /lines/{id}, which retrains.
+     * PUT is save-first and never 404s; a null status is surfaced by callers as an error.
+     *
+     * @param  array<string, mixed>  $grandConfig
+     * @return array<string, mixed>|null
+     */
+    public function updateLine(string $lineId, array $grandConfig, int $timeout = 300): ?array
+    {
+        try {
+            $response = $this->request($timeout)->put("/lines/{$lineId}", $grandConfig);
+        } catch (ConnectionException) {
+            throw SimulationServiceException::unavailable();
+        }
+
+        if (! $response->successful()) {
+            $detail = $this->flattenDetail($response->json('detail'));
+            $message = $detail !== ''
+                ? "Layanan simulasi menolak konfigurasi: {$detail}."
+                : "Layanan simulasi mengembalikan status {$response->status()}.";
+
+            throw new SimulationServiceException($message);
+        }
+
+        return $response->json();
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function staffingsSample(string $lineId): ?array
+    {
+        return $this->get("/lines/{$lineId}/staffings");
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function demandSeries(string $lineId, int $weeks = 12): array
@@ -38,7 +73,7 @@ class SimulationServiceClient
         string $lineId,
         float $S = 0,
         float $I = 50,
-        int $batch = 20,
+        ?int $batch = 20,
         float $alpha = 0.9,
         int $horizon = 7,
     ): ?array {
@@ -61,7 +96,12 @@ class SimulationServiceClient
         }
 
         if (! $response->successful()) {
-            throw new SimulationServiceException("Layanan simulasi mengembalikan status {$response->status()}.");
+            $detail = $this->flattenDetail($response->json('detail'));
+            $message = $detail !== ''
+                ? "Layanan simulasi menolak target: {$detail}."
+                : "Layanan simulasi mengembalikan status {$response->status()}.";
+
+            throw new SimulationServiceException($message);
         }
 
         return $response->json();
@@ -96,6 +136,34 @@ class SimulationServiceClient
             $detail = $response->json('detail');
             $message = is_string($detail) && $detail !== ''
                 ? "Layanan simulasi menolak berkas: {$detail}."
+                : "Layanan simulasi mengembalikan status {$response->status()}.";
+
+            throw new SimulationServiceException($message);
+        }
+
+        return $response->json();
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>|null
+     */
+    public function runPlan(string $lineId, array $payload, int $timeout = 300): ?array
+    {
+        try {
+            $response = $this->request($timeout)->post("/lines/{$lineId}/plan", $payload);
+        } catch (ConnectionException) {
+            throw SimulationServiceException::unavailable();
+        }
+
+        if ($response->status() === 404) {
+            return null;
+        }
+
+        if (! $response->successful()) {
+            $detail = $this->flattenDetail($response->json('detail'));
+            $message = $detail !== ''
+                ? "Layanan simulasi menolak rencana: {$detail}."
                 : "Layanan simulasi mengembalikan status {$response->status()}.";
 
             throw new SimulationServiceException($message);
@@ -168,6 +236,35 @@ class SimulationServiceClient
         }
 
         return $response->json();
+    }
+
+    private function flattenDetail(mixed $detail): string
+    {
+        if (is_string($detail)) {
+            return trim($detail);
+        }
+
+        if (! is_array($detail)) {
+            return '';
+        }
+
+        $parts = [];
+
+        foreach ($detail as $error) {
+            if (! is_array($error)) {
+                continue;
+            }
+
+            $loc = $error['loc'] ?? [];
+            $locLabel = is_array($loc) ? implode('.', array_map(fn ($segment) => (string) $segment, $loc)) : (string) $loc;
+            $msg = is_string($error['msg'] ?? null) ? trim($error['msg']) : '';
+
+            if ($msg !== '') {
+                $parts[] = $locLabel !== '' ? "{$locLabel}: {$msg}" : $msg;
+            }
+        }
+
+        return implode('; ', $parts);
     }
 
     private function request(?int $timeout = null): PendingRequest
