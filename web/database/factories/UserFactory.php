@@ -30,7 +30,25 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            'role' => 'production_manager',
+            'is_active' => true,
+            'facility_name' => fake()->optional()->company(),
+            'industry_type' => fake()->optional()->randomElement(['makanan', 'minuman', 'roti', 'kue']),
         ];
+    }
+
+    public function admin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'admin',
+        ]);
+    }
+
+    public function productionManager(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'production_manager',
+        ]);
     }
 
     /**
