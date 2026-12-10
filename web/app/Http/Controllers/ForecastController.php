@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ActivityAction;
 use App\Enums\ForecastStatus;
 use App\Exceptions\SimulationServiceException;
 use App\Models\DemandDataset;
 use App\Models\ForecastRun;
 use App\Models\ProductionLine;
 use App\Services\SimulationServiceClient;
+use App\Support\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -102,19 +104,13 @@ class ForecastController extends Controller
         try {
             $result = $client->trainForecast($lineId, $params);
         } catch (SimulationServiceException $exception) {
-            $run->update([
-                'status' => ForecastStatus::Failed,
-                'error_message' => $exception->getMessage(),
-            ]);
+            $this->markRunFailedAndLog($run, $exception->getMessage());
 
             return redirect()->back()
                 ->withErrors(['train' => $exception->getMessage()])
                 ->withInput();
         } catch (Throwable $exception) {
-            $run->update([
-                'status' => ForecastStatus::Failed,
-                'error_message' => $exception->getMessage(),
-            ]);
+            $this->markRunFailedAndLog($run, $exception->getMessage());
 
             return redirect()->back()
                 ->withErrors(['train' => $exception->getMessage()])
@@ -124,10 +120,7 @@ class ForecastController extends Controller
         if ($result === null) {
             $message = 'Line produksi tidak ditemukan di layanan simulasi.';
 
-            $run->update([
-                'status' => ForecastStatus::Failed,
-                'error_message' => $message,
-            ]);
+            $this->markRunFailedAndLog($run, $message);
 
             return redirect()->back()
                 ->withErrors(['train' => $message])
@@ -143,8 +136,23 @@ class ForecastController extends Controller
             'e_alpha' => $result['forecasts']['e_alpha'] ?? null,
         ]);
 
+        ActivityLogger::log(ActivityAction::TrainForecast, $run);
+
         return redirect()->route('demand-forecasting.index')
             ->with('trainResult', $result);
+    }
+
+    private function markRunFailedAndLog(ForecastRun $run, string $message): void
+    {
+        $run->update([
+            'status' => ForecastStatus::Failed,
+            'error_message' => $message,
+        ]);
+
+        ActivityLogger::log(ActivityAction::TrainForecast, $run, [
+            'status' => 'failed',
+            'error' => $message,
+        ]);
     }
 
     /**

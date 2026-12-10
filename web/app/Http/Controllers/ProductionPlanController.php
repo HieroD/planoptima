@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ActivityAction;
 use App\Enums\ForecastStatus;
 use App\Enums\PlanStatus;
 use App\Enums\TargetSource;
@@ -11,6 +12,7 @@ use App\Models\ForecastRun;
 use App\Models\ProductionLine;
 use App\Models\ProductionPlan;
 use App\Services\SimulationServiceClient;
+use App\Support\ActivityLogger;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -124,12 +126,22 @@ class ProductionPlanController extends Controller
         try {
             $result = $client->runPlan($lineId, $payload);
         } catch (SimulationServiceException $exception) {
+            ActivityLogger::log(ActivityAction::CreatePlan, metadata: [
+                'status' => 'failed',
+                'error' => $exception->getMessage(),
+            ]);
+
             return redirect()->back()
                 ->withErrors(['plan' => $exception->getMessage()])
                 ->withInput();
         }
 
         if ($result === null) {
+            ActivityLogger::log(ActivityAction::CreatePlan, metadata: [
+                'status' => 'failed',
+                'error' => 'Line produksi tidak ditemukan di layanan simulasi.',
+            ]);
+
             return redirect()->back()
                 ->withErrors(['plan' => 'Line produksi tidak ditemukan di layanan simulasi.'])
                 ->withInput();
@@ -179,6 +191,8 @@ class ProductionPlanController extends Controller
             'status' => $this->planStatus($result, $this->safeMaxHours($client, $lineId)),
             'created_by' => null,
         ]);
+
+        ActivityLogger::log(ActivityAction::CreatePlan, $plan);
 
         return redirect()->route('hasil-optimasi.index')
             ->with('latest_plan', [

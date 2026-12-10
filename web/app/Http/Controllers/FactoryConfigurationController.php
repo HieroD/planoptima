@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ActivityAction;
 use App\Enums\OperationType;
 use App\Enums\ProcessCode;
 use App\Enums\TransferType;
@@ -10,6 +11,7 @@ use App\Models\FactoryConfiguration;
 use App\Models\FactoryProcess;
 use App\Models\ProductionLine;
 use App\Services\SimulationServiceClient;
+use App\Support\ActivityLogger;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,15 +52,27 @@ class FactoryConfigurationController extends Controller
         try {
             $result = $client->updateLine($lineId, $payload, 300);
         } catch (SimulationServiceException $exception) {
+            ActivityLogger::log(ActivityAction::UpdateConfig, metadata: [
+                'status' => 'failed',
+                'error' => $exception->getMessage(),
+            ]);
+
             return $this->failureRedirect($exception->getMessage());
         }
 
         // No 404 branch in updateLine(): a null/empty body means no retrain ack.
         if ($result === null || $result === []) {
+            ActivityLogger::log(ActivityAction::UpdateConfig, metadata: [
+                'status' => 'failed',
+                'error' => 'Layanan simulasi tidak mengonfirmasi penyimpanan konfigurasi.',
+            ]);
+
             return $this->failureRedirect('Layanan simulasi tidak mengonfirmasi penyimpanan konfigurasi.');
         }
 
-        $this->persistVersion($lineId, $validated);
+        $configuration = $this->persistVersion($lineId, $validated);
+
+        ActivityLogger::log(ActivityAction::UpdateConfig, $configuration);
 
         [$count, $sample] = $this->fetchStaffings($client, $lineId);
 
@@ -138,9 +152,9 @@ class FactoryConfigurationController extends Controller
      *
      * @param  array<string, mixed>  $validated
      */
-    private function persistVersion(string $lineId, array $validated): void
+    private function persistVersion(string $lineId, array $validated): FactoryConfiguration
     {
-        DB::transaction(function () use ($lineId, $validated): void {
+        return DB::transaction(function () use ($lineId, $validated): FactoryConfiguration {
             $line = ProductionLine::query()
                 ->where('line_id', $lineId)
                 ->lockForUpdate()
@@ -206,6 +220,8 @@ class FactoryConfigurationController extends Controller
                     'transfer_time_batch' => (float) $process['t_bt'],
                 ]);
             }
+
+            return $configuration;
         });
     }
 

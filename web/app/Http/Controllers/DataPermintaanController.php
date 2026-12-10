@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ActivityAction;
 use App\Exceptions\SimulationServiceException;
 use App\Models\DemandDataset;
 use App\Models\ProductionLine;
 use App\Services\SimulationServiceClient;
+use App\Support\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -72,12 +74,22 @@ class DataPermintaanController extends Controller
         try {
             $report = $client->uploadDemand($lineId, $file);
         } catch (SimulationServiceException $exception) {
+            ActivityLogger::log(ActivityAction::UploadDataset, metadata: [
+                'status' => 'failed',
+                'error' => $exception->getMessage(),
+            ]);
+
             return redirect()->back()
                 ->withErrors(['file' => $exception->getMessage()])
                 ->withInput();
         }
 
         if ($report === null) {
+            ActivityLogger::log(ActivityAction::UploadDataset, metadata: [
+                'status' => 'failed',
+                'error' => 'Line produksi tidak ditemukan di layanan simulasi.',
+            ]);
+
             return redirect()->back()
                 ->withErrors(['file' => 'Line produksi tidak ditemukan di layanan simulasi.'])
                 ->withInput();
@@ -88,7 +100,7 @@ class DataPermintaanController extends Controller
             ['name' => 'Roti Makmur - '.$lineId, 'is_active' => true],
         );
 
-        DemandDataset::create([
+        $dataset = DemandDataset::create([
             'production_line_id' => $productionLine->id,
             'original_filename' => $file->getClientOriginalName(),
             'row_count' => (int) ($report['n_after_calendar'] ?? 0),
@@ -106,6 +118,8 @@ class DataPermintaanController extends Controller
             ],
             'uploaded_by' => null,
         ]);
+
+        ActivityLogger::log(ActivityAction::UploadDataset, $dataset);
 
         return redirect()->route('data-permintaan.index')
             ->with('report', $report);
