@@ -7,10 +7,10 @@
     [$actionLabel, $actionHref, $actionIcon] = match ($snapshot->state) {
         DashboardState::ServiceUnavailable => ['Coba lagi', route('dashboard'), 'fas-rotate-right'],
         DashboardState::LineMissing => ['Konfigurasi Pabrik', route('features.show', 'konfigurasi-pabrik'), 'fas-industry'],
-        DashboardState::DatasetMissing => ['Unggah Data Permintaan', route('features.show', 'data-permintaan'), 'fas-plus'],
+        DashboardState::DatasetMissing => ['Unggah Data Permintaan', route('data-permintaan.index'), 'fas-plus'],
         DashboardState::Ready => $snapshot->hasForecast()
             ? ['Buat Rencana Produksi', route('features.show', 'rencana-produksi'), 'fas-plus']
-            : ['Latih Forecasting', route('features.show', 'demand-forecasting'), 'fas-chart-line'],
+            : ['Latih Forecasting', route('demand-forecasting.index'), 'fas-chart-line'],
     };
 
     $targetBadgeIcon = match ($snapshot->targetBadge()['tone']) {
@@ -95,7 +95,7 @@
                     </x-slot:steps>
 
                     <x-slot:actions>
-                        <a href="{{ route('features.show', 'data-permintaan') }}" class="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-brand-strong px-4 text-xs font-semibold text-white transition-colors hover:bg-ink">
+                        <a href="{{ route('data-permintaan.index') }}" class="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-brand-strong px-4 text-xs font-semibold text-white transition-colors hover:bg-ink">
                             <x-fas-arrow-up-from-bracket class="size-[17px]" />
                             Unggah Data Permintaan
                         </a>

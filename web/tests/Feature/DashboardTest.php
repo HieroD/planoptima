@@ -142,6 +142,11 @@ it('shows the dashboard with per-card empty states when forecast is missing', fu
         ->assertSee('Prediksi Permintaan')
         ->assertSee('Forecast belum dilatih')
         ->assertSee('Belum ada rekomendasi produksi')
+        ->assertSee(route('demand-forecasting.index'), false)
+        ->assertSee('Latih Forecasting')
+        ->assertSee('Latih forecasting')
+        ->assertDontSee(route('features.show', 'demand-forecasting'), false)
+        ->assertDontSee('/features/demand-forecasting', false)
         ->assertDontSee('LAYAK');
 });
 
@@ -230,8 +235,8 @@ it('marks a recommendation TIDAK LAYAK when duration exceeds the maximum hours',
 });
 
 it('renders the placeholder page for unbuilt navigation items', function () {
-    $this->get('/features/data-permintaan')
+    $this->get('/features/rencana-produksi')
         ->assertOk()
         ->assertSee('Halaman ini sedang disiapkan')
-        ->assertSee('Data Permintaan');
+        ->assertSee('Rencana Produksi');
 });

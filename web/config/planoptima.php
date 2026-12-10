@@ -16,8 +16,8 @@ return [
 
     'navigation' => [
         ['label' => 'Dashboard', 'icon' => 'fas-gauge-high', 'route' => 'dashboard'],
-        ['label' => 'Data Permintaan', 'icon' => 'fas-database', 'feature' => 'data-permintaan'],
-        ['label' => 'Demand Forecasting', 'icon' => 'fas-chart-line', 'feature' => 'demand-forecasting'],
+        ['label' => 'Data Permintaan', 'icon' => 'fas-database', 'route' => 'data-permintaan.index'],
+        ['label' => 'Demand Forecasting', 'icon' => 'fas-chart-line', 'route' => 'demand-forecasting.index'],
         ['label' => 'Rencana Produksi', 'icon' => 'fas-clipboard-list', 'feature' => 'rencana-produksi'],
         ['label' => 'Hasil Optimasi', 'icon' => 'fas-sliders', 'feature' => 'hasil-optimasi'],
         ['label' => 'Konfigurasi Pabrik', 'icon' => 'fas-industry', 'feature' => 'konfigurasi-pabrik'],
@@ -25,16 +25,6 @@ return [
     ],
 
     'features' => [
-        'data-permintaan' => [
-            'label' => 'Data Permintaan',
-            'icon' => 'fas-database',
-            'description' => 'Unggah dan validasi data permintaan historis.',
-        ],
-        'demand-forecasting' => [
-            'label' => 'Demand Forecasting',
-            'icon' => 'fas-chart-line',
-            'description' => 'Latih model ARIMA-LSTM dan tinjau metrik peramalan.',
-        ],
         'rencana-produksi' => [
             'label' => 'Rencana Produksi',
             'icon' => 'fas-clipboard-list',
