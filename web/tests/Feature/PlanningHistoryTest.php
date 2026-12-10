@@ -6,6 +6,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
+beforeEach(function () {
+    $this->actingAs(User::factory()->productionManager()->create());
+});
+
 function phSeedPlan(array $overrides = []): ProductionPlan
 {
     return ProductionPlan::factory()->create(array_merge([

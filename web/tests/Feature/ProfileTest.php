@@ -1,6 +1,20 @@
 <?php
 
+use App\Enums\UserRole;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+
+uses(RefreshDatabase::class);
+
 beforeEach(function () {
+    $this->actingAs(User::factory()->productionManager()->create([
+        'name' => 'Manajer Profil',
+        'facility_name' => 'Fasilitas Profil',
+        'industry_type' => 'roti profil',
+        'email' => 'profil@planoptima.test',
+        'password' => 'password-rahasia',
+    ]));
     config([
         'planoptima.facility_name' => 'Fasilitas Uji Coba',
         'planoptima.manager_fallback' => 'Manager Uji Coba',
@@ -10,48 +24,153 @@ beforeEach(function () {
     ]);
 });
 
-it('shows facility, manager fallback, role and system params from config', function () {
+it('shows facility, manager, role and system params from the acting user', function () {
     $this->get(route('profil.index'))
         ->assertOk()
-        ->assertSee('Fasilitas Uji Coba')
-        ->assertSee('Manager Uji Coba')
+        ->assertSee('Fasilitas Profil')
+        ->assertSee('Manajer Profil')
         ->assertSee('Manajer Produksi')
+        ->assertSee('roti profil')
         ->assertSee('uji-coba-line')
         ->assertSee('sim-uji.test:9999')
         ->assertSee('7')
-        ->assertSee('Permintaan standar');
+        ->assertSee('Permintaan standar')
+        ->assertDontSee('Manager Uji Coba');
 });
 
-it('shows the facility, manager fallback and line id from config defaults', function () {
+it('shows the acting manager and facility instead of config defaults', function () {
+    $this->actingAs(User::factory()->productionManager()->create([
+        'name' => 'Andi Profil',
+        'facility_name' => 'Roti Profil',
+        'industry_type' => 'kue profil',
+    ]));
     config([
-        'planoptima.facility_name' => 'Roti Makmur',
-        'planoptima.manager_fallback' => 'Andi Pratama',
         'services.sim.line_id' => 'butter-bun',
     ]);
 
     $this->get('/profil')
         ->assertOk()
-        ->assertSee('Roti Makmur')
-        ->assertSee('Andi Pratama')
+        ->assertSee('Roti Profil')
+        ->assertSee('Andi Profil')
         ->assertSee('butter-bun');
 });
 
-it('shows the disabled security note', function () {
+it('shows editable profile and password forms bound to the current user', function () {
     $this->get(route('profil.index'))
         ->assertOk()
-        ->assertSee('Pengaturan akun &amp; kata sandi tersedia setelah login (#15)', false);
+        ->assertSee('action="'.route('profile.update').'"', false)
+        ->assertSee('action="'.route('profile.password').'"', false)
+        ->assertSee('name="name"', false)
+        ->assertSee('name="facility_name"', false)
+        ->assertSee('name="industry_type"', false)
+        ->assertSee('name="current_password"', false)
+        ->assertSee('name="password"', false)
+        ->assertSee('name="password_confirmation"', false)
+        ->assertSee('value="Manajer Profil"', false)
+        ->assertSee('value="Fasilitas Profil"', false)
+        ->assertDontSee('Pengaturan akun & kata sandi tersedia setelah login (#15)', false);
 });
 
-it('renders no form with password or editable fields', function () {
-    $response = $this->get(route('profil.index'))
+it('renders password fields in the security form', function () {
+    $this->get(route('profil.index'))
         ->assertOk()
-        ->assertDontSee('type="password"', false)
-        ->assertDontSee('<form', false)
-        ->assertDontSee('<input', false)
-        ->assertDontSee('<textarea', false)
-        ->assertDontSee('<select', false);
+        ->assertSee('type="password"', false);
+});
 
-    $this->assertStringNotContainsString('type="password"', $response->getContent());
+it('updates the current user facility fields and ignores smuggled account fields', function () {
+    $user = auth()->user();
+
+    $this->put(route('profile.update'), [
+        'name' => 'Nama Baru',
+        'facility_name' => 'Fasilitas Baru',
+        'industry_type' => 'kue baru',
+        'email' => 'bajak@evil.test',
+        'role' => 'admin',
+        'is_active' => false,
+        'id' => 999,
+    ])->assertRedirect(route('profil.index'))
+        ->assertSessionHas('success');
+
+    $this->assertDatabaseHas('users', [
+        'id' => $user->id,
+        'name' => 'Nama Baru',
+        'facility_name' => 'Fasilitas Baru',
+        'industry_type' => 'kue baru',
+        'email' => 'profil@planoptima.test',
+        'role' => UserRole::ProductionManager->value,
+        'is_active' => true,
+    ]);
+
+    expect($user->fresh()->name)->toBe('Nama Baru');
+});
+
+it('requires name, facility and industry on profile update', function () {
+    $user = auth()->user();
+
+    $this->put(route('profile.update'), [
+        'name' => '',
+        'facility_name' => '',
+        'industry_type' => '',
+    ])->assertSessionHasErrors(['name', 'facility_name', 'industry_type']);
+
+    expect($user->fresh()->name)->toBe('Manajer Profil');
+});
+
+it('rejects a password change with the wrong current password', function () {
+    $user = auth()->user();
+
+    $this->from(route('profil.index'))->post(route('profile.password'), [
+        'current_password' => 'bukan-password',
+        'password' => 'baru-rahasia-123',
+        'password_confirmation' => 'baru-rahasia-123',
+    ])->assertRedirect(route('profil.index'))
+        ->assertSessionHasErrors('current_password');
+
+    expect(Hash::check('password-rahasia', $user->fresh()->password))->toBeTrue();
+});
+
+it('changes the password with the correct current password and can login with it', function () {
+    $user = auth()->user();
+
+    $this->post(route('profile.password'), [
+        'current_password' => 'password-rahasia',
+        'password' => 'baru-rahasia-123',
+        'password_confirmation' => 'baru-rahasia-123',
+    ])->assertRedirect(route('profil.index'))
+        ->assertSessionHas('success');
+
+    $this->assertAuthenticatedAs($user);
+
+    expect(Hash::check('baru-rahasia-123', $user->fresh()->password))->toBeTrue()
+        ->and(Hash::check('password-rahasia', $user->fresh()->password))->toBeFalse();
+
+    $this->post(route('auth.logout'));
+    $this->assertGuest();
+
+    $this->post(route('auth.login.store'), [
+        'email' => 'profil@planoptima.test',
+        'password' => 'baru-rahasia-123',
+    ])->assertRedirect(route('dashboard'));
+
+    $this->assertAuthenticatedAs($user);
+});
+
+it('rejects short or unconfirmed new passwords', function () {
+    $user = auth()->user();
+
+    $this->post(route('profile.password'), [
+        'current_password' => 'password-rahasia',
+        'password' => 'pendek',
+        'password_confirmation' => 'pendek',
+    ])->assertSessionHasErrors('password');
+
+    $this->post(route('profile.password'), [
+        'current_password' => 'password-rahasia',
+        'password' => 'baru-rahasia-123',
+        'password_confirmation' => 'beda-rahasia-123',
+    ])->assertSessionHasErrors('password');
+
+    expect(Hash::check('password-rahasia', $user->fresh()->password))->toBeTrue();
 });
 
 it('links the header avatar to profil instead of the removed features placeholder', function () {

@@ -1,9 +1,15 @@
 <?php
 
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
+uses(RefreshDatabase::class);
+
 beforeEach(function () {
+    $this->actingAs(User::factory()->productionManager()->create());
+
     config([
         'services.sim.base_url' => 'http://sim.test',
         'services.sim.line_id' => 'butter-bun',

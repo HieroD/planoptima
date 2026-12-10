@@ -1,5 +1,14 @@
 <?php
 
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->actingAs(User::factory()->productionManager()->create());
+});
+
 it('renders the local design token styleguide', function () {
     $this->get('/styleguide')
         ->assertOk()
