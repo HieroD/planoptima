@@ -71,14 +71,15 @@
     </nav>
 
     <div class="pt-4">
-        <button
-            type="button"
-            disabled
-            title="Tersedia setelah autentikasi"
-            class="flex h-[43px] w-full cursor-not-allowed items-center gap-3 rounded-control px-3 text-muted opacity-70"
-        >
-            <x-fas-arrow-right-from-bracket class="size-[19px]" />
-            <span class="text-[13px] font-medium">Keluar</span>
-        </button>
+        <form method="POST" action="{{ route('auth.logout') }}">
+            @csrf
+            <button
+                type="submit"
+                class="flex h-[43px] w-full items-center gap-3 rounded-control px-3 text-muted transition-colors hover:bg-canvas hover:text-ink"
+            >
+                <x-fas-arrow-right-from-bracket class="size-[19px]" />
+                <span class="text-[13px] font-medium">Keluar</span>
+            </button>
+        </form>
     </div>
 </aside>

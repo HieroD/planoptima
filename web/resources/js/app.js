@@ -480,4 +480,103 @@ Alpine.data('staffingChart', (config = {}) => {
     };
 });
 
+// Static payload bar chart: data is rendered server-side from activity_logs
+// (unlike trendChart above, which fetches a weekly endpoint).
+Alpine.data('activityTrend', (config = {}) => {
+    let chart = null;
+    const payload = config.payload || {};
+
+    return {
+        payload,
+
+        init() {
+            this.$nextTick(() => this.render());
+        },
+
+        destroy() {
+            chart?.destroy();
+            chart = null;
+        },
+
+        render() {
+            const canvas = this.$refs.canvas;
+
+            if (! canvas) {
+                return;
+            }
+
+            const data = JSON.parse(JSON.stringify(this.payload || {}));
+            const labels = data.labels ?? [];
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+            if (chart) {
+                chart.data.labels = labels;
+                chart.data.datasets[0].data = data.counts ?? [];
+                chart.update();
+
+                return;
+            }
+
+            chart = new Chart(canvas.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            label: 'Aktivitas',
+                            data: data.counts ?? [],
+                            backgroundColor: colors.brand,
+                            borderRadius: 6,
+                            maxBarThickness: 28,
+                        },
+                    ],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: reducedMotion ? 0 : 350 },
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: colors.ink,
+                            titleColor: '#ffffff',
+                            bodyColor: '#ffffff',
+                            padding: 10,
+                            cornerRadius: 8,
+                            displayColors: true,
+                            callbacks: {
+                                title: (items) => (items[0]?.label ? formatDate(items[0].label) : ''),
+                                label: (item) => `${item.dataset.label}: ${compactNumber(item.raw)} aktivitas`,
+                            },
+                        },
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            border: { display: false },
+                            ticks: {
+                                color: colors.muted,
+                                font: { family: 'Inter', size: 10 },
+                            },
+                        },
+                        y: {
+                            grid: { color: colors.line },
+                            border: { display: false },
+                            beginAtZero: true,
+                            ticks: {
+                                color: colors.muted,
+                                font: { family: 'Inter', size: 10 },
+                                maxTicksLimit: 5,
+                                stepSize: 1,
+                                callback: (value) => compactNumber(value),
+                            },
+                        },
+                    },
+                },
+            });
+        },
+    };
+});
+
 Alpine.start();
