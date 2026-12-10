@@ -49,7 +49,7 @@
     @if (! $hasForecast)
         <div class="mt-4 flex flex-col gap-2 rounded-control bg-canvas px-4 py-3 text-xs leading-[17.4px] text-muted sm:flex-row sm:items-center sm:justify-between">
             <span>Forecast belum dilatih. Grafik menampilkan permintaan aktual saja.</span>
-            <a href="{{ route('features.show', 'demand-forecasting') }}" class="font-semibold text-brand-strong underline-offset-2 hover:underline">
+            <a href="{{ route('demand-forecasting.index') }}" class="font-semibold text-brand-strong underline-offset-2 hover:underline">
                 Latih forecasting
             </a>
         </div>

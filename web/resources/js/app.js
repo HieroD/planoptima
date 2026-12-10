@@ -9,6 +9,8 @@ const colors = {
     muted: '#5b7a94',
     brand: '#4893c6',
     line: '#b7d7ea',
+    brandStrong: '#35779f',
+    brandMid: '#8dbedc',
 };
 
 const formatDate = (value) =>
@@ -199,6 +201,151 @@ Alpine.data('trendChart', (config = {}) => {
                                 autoSkip: false,
                                 maxRotation: 0,
                                 callback: (value, index) => (index % 7 === 0 ? `M${Math.floor(index / 7) + 1}` : ''),
+                            },
+                        },
+                        y: {
+                            grid: { color: colors.line },
+                            border: { display: false },
+                            beginAtZero: true,
+                            ticks: {
+                                color: colors.muted,
+                                font: { family: 'Inter', size: 10 },
+                                maxTicksLimit: 5,
+                                callback: (value) => compactNumber(value),
+                            },
+                        },
+                    },
+                },
+            });
+        },
+    };
+});
+
+// Static payload chart: data is rendered server-side from forecastMetrics,
+// so there is no fetch/toggle/endpoint here (unlike trendChart above).
+Alpine.data('forecastChart', (config = {}) => {
+    let chart = null;
+    const payload = config.payload || {};
+
+    return {
+        payload,
+
+        init() {
+            this.$nextTick(() => this.render());
+        },
+
+        destroy() {
+            chart?.destroy();
+            chart = null;
+        },
+
+        render() {
+            const canvas = this.$refs.canvas;
+
+            if (! canvas) {
+                return;
+            }
+
+            const data = JSON.parse(JSON.stringify(this.payload || {}));
+            const labels = data.labels ?? [];
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+            const datasets = [
+                {
+                    label: 'Aktual',
+                    data: data.actual ?? [],
+                    borderColor: colors.ink,
+                    backgroundColor: colors.ink,
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 3,
+                    tension: 0.35,
+                    spanGaps: true,
+                },
+                {
+                    label: 'ARIMA',
+                    data: data.y_arima ?? [],
+                    borderColor: colors.brandStrong,
+                    backgroundColor: colors.brandStrong,
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 3,
+                    tension: 0.35,
+                    spanGaps: true,
+                },
+                {
+                    label: 'LSTM',
+                    data: data.y_lstm ?? [],
+                    borderColor: colors.brandMid,
+                    backgroundColor: colors.brandMid,
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 3,
+                    tension: 0.35,
+                    spanGaps: true,
+                },
+                {
+                    label: 'Ensemble',
+                    data: data.y_ensemble ?? [],
+                    borderColor: colors.brand,
+                    backgroundColor: colors.brand,
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 3,
+                    tension: 0.35,
+                    spanGaps: true,
+                },
+            ];
+
+            if (chart) {
+                chart.data.labels = labels;
+                datasets.forEach((dataset, index) => {
+                    chart.data.datasets[index].data = dataset.data;
+                });
+                chart.update();
+
+                return;
+            }
+
+            chart = new Chart(canvas.getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets,
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: reducedMotion ? 0 : 350 },
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: colors.ink,
+                            titleColor: '#ffffff',
+                            bodyColor: '#ffffff',
+                            padding: 10,
+                            cornerRadius: 8,
+                            displayColors: true,
+                            callbacks: {
+                                title: (items) => (items[0]?.label ? formatDate(items[0].label) : ''),
+                                label: (item) => {
+                                    if (item.raw === null || item.raw === undefined) {
+                                        return null;
+                                    }
+
+                                    return `${item.dataset.label}: ${compactNumber(item.raw)} unit`;
+                                },
+                            },
+                        },
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            border: { display: false },
+                            ticks: {
+                                color: colors.muted,
+                                font: { family: 'Inter', size: 10 },
                             },
                         },
                         y: {
