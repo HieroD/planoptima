@@ -12,6 +12,7 @@
     $todayLabel = Carbon::now()->locale('id')->translatedFormat('d M Y');
     $planErrors = $errorBag?->get('plan', []) ?? [];
     $initialSource = (string) old('target_source', 'forecast');
+    $noForecast = $initialSource === 'forecast' && ($initialPreview ?? null) === null;
 @endphp
 
 <x-layouts.app title="Rencana Produksi">
@@ -36,8 +37,9 @@
                 source: @js($initialSource),
                 submitting: false,
                 previewLoading: false,
-                previewResult: null,
-                previewError: '',
+                previewResult: @js($initialPreview ?? null),
+                previewError: @js($noForecast ? 'Latih forecast dulu di Demand Forecasting.' : ''),
+                previewTimer: null,
                 manualTarget: @js((string) old('target_yield', '')),
                 formatNumber(value) {
                     if (value === null || value === '' || value === undefined) return '—';
@@ -83,6 +85,11 @@
                     } finally {
                         this.previewLoading = false;
                     }
+                },
+                queuePreview() {
+                    if (this.source !== 'forecast') return;
+                    clearTimeout(this.previewTimer);
+                    this.previewTimer = setTimeout(() => this.preview(), 400);
                 },
             }" @submit.prevent="submitting = true; $el.submit()">
 
@@ -141,7 +148,7 @@
                                         </span>
                                         <span class="min-w-0 flex-1">
                                             <span class="block font-display text-xs font-semibold text-ink">Gunakan Hasil Forecasting (Otomatis)</span>
-                                            <span class="block pt-[3px] text-[10px] leading-[14.5px] text-muted">Rekomendasi ensemble - hitung Q* lewat pratinjau di bawah.</span>
+                                            <span class="block pt-[3px] text-[10px] leading-[14.5px] text-muted">Rekomendasi ensemble dari forecast terakhir di Demand Forecasting.</span>
                                             <span class="block pt-[3px] font-display font-bold text-brand">
                                                 <span class="text-[22px] leading-[normal]" x-text="formatNumber(previewResult?.Q_star_batch)"></span>
                                                 <span class="text-[10px]">unit</span>
@@ -173,7 +180,7 @@
                                     <div class="grid gap-x-5 gap-y-4 pt-4 sm:grid-cols-2 lg:grid-cols-5">
                                         <div>
                                             <label for="S" class="text-sm font-semibold text-ink">Buffer stock (S)</label>
-                                            <input id="S" type="text" inputmode="decimal" name="S" value="{{ $fieldValue('S', $defaults['S']) }}" class="mt-2 block h-11 w-full rounded-[12px] border-[0.667px] border-line bg-surface px-3 text-sm text-ink">
+                                            <input id="S" type="text" inputmode="decimal" name="S" @input="queuePreview()" value="{{ $fieldValue('S', $defaults['S']) }}" class="mt-2 block h-11 w-full rounded-[12px] border-[0.667px] border-line bg-surface px-3 text-sm text-ink">
                                             @error('S')
                                                 <p class="pt-2 text-sm text-danger">{{ $message }}</p>
                                             @enderror
@@ -181,7 +188,7 @@
 
                                         <div>
                                             <label for="I" class="text-sm font-semibold text-ink">Inventori (I)</label>
-                                            <input id="I" type="text" inputmode="decimal" name="I" value="{{ $fieldValue('I', $defaults['I']) }}" class="mt-2 block h-11 w-full rounded-[12px] border-[0.667px] border-line bg-surface px-3 text-sm text-ink">
+                                            <input id="I" type="text" inputmode="decimal" name="I" @input="queuePreview()" value="{{ $fieldValue('I', $defaults['I']) }}" class="mt-2 block h-11 w-full rounded-[12px] border-[0.667px] border-line bg-surface px-3 text-sm text-ink">
                                             @error('I')
                                                 <p class="pt-2 text-sm text-danger">{{ $message }}</p>
                                             @enderror
@@ -189,7 +196,7 @@
 
                                         <div>
                                             <label for="batch" class="text-sm font-semibold text-ink">Ukuran batch</label>
-                                            <input id="batch" type="text" inputmode="numeric" name="batch" placeholder="Kosongkan untuk deterministik" value="{{ $fieldValue('batch', $defaults['batch']) }}" class="mt-2 block h-11 w-full rounded-[12px] border-[0.667px] border-line bg-surface px-3 text-sm text-ink">
+                                            <input id="batch" type="text" inputmode="numeric" name="batch" @input="queuePreview()" placeholder="Kosongkan untuk deterministik" value="{{ $fieldValue('batch', $defaults['batch']) }}" class="mt-2 block h-11 w-full rounded-[12px] border-[0.667px] border-line bg-surface px-3 text-sm text-ink">
                                             @error('batch')
                                                 <p class="pt-2 text-sm text-danger">{{ $message }}</p>
                                             @enderror
@@ -197,7 +204,7 @@
 
                                         <div>
                                             <label for="alpha" class="text-sm font-semibold text-ink">Alpha (0–1)</label>
-                                            <input id="alpha" type="text" inputmode="decimal" name="alpha" value="{{ str_replace('.', ',', (string) $fieldValue('alpha', $defaults['alpha'])) }}" class="mt-2 block h-11 w-full rounded-[12px] border-[0.667px] border-line bg-surface px-3 text-sm text-ink">
+                                            <input id="alpha" type="text" inputmode="decimal" name="alpha" @input="queuePreview()" value="{{ str_replace('.', ',', (string) $fieldValue('alpha', $defaults['alpha'])) }}" class="mt-2 block h-11 w-full rounded-[12px] border-[0.667px] border-line bg-surface px-3 text-sm text-ink">
                                             @error('alpha')
                                                 <p class="pt-2 text-sm text-danger">{{ $message }}</p>
                                             @enderror
@@ -205,7 +212,7 @@
 
                                         <div>
                                             <label for="forecast_horizon" class="text-sm font-semibold text-ink">Horizon (hari)</label>
-                                            <input id="forecast_horizon" type="text" inputmode="numeric" name="forecast_horizon" value="{{ $fieldValue('forecast_horizon', $defaults['forecast_horizon']) }}" class="mt-2 block h-11 w-full rounded-[12px] border-[0.667px] border-line bg-surface px-3 text-sm text-ink">
+                                            <input id="forecast_horizon" type="text" inputmode="numeric" name="forecast_horizon" @input="queuePreview()" value="{{ $fieldValue('forecast_horizon', $defaults['forecast_horizon']) }}" class="mt-2 block h-11 w-full rounded-[12px] border-[0.667px] border-line bg-surface px-3 text-sm text-ink">
                                             @error('forecast_horizon')
                                                 <p class="pt-2 text-sm text-danger">{{ $message }}</p>
                                             @enderror
@@ -220,7 +227,7 @@
                                                 Menghitung...
                                             </span>
                                         </button>
-                                        <p class="text-sm text-muted">Pratinjau hanya perkiraan - nilai formulir yang dikirim saat membuat rencana.</p>
+                                        <p class="text-sm text-muted">Diperbarui otomatis saat parameter berubah. Pratinjau hanya perkiraan - nilai formulir yang dikirim saat membuat rencana.</p>
                                     </div>
 
                                     <div x-show="previewError" x-cloak class="mt-4 rounded-[12px] border-[0.667px] border-danger/30 bg-danger-soft p-4 text-sm text-danger" role="alert">

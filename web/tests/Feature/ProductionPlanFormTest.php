@@ -129,10 +129,21 @@ function planFakePreview(array $overrides = []): void
     ]);
 }
 
+function planFakeIndexForecast(float $horizon = 14): void
+{
+    Http::fake([
+        'sim.test/lines/butter-bun/forecast/metrics' => Http::response([
+            'forecasts' => ['horizon' => $horizon, 'y_ensemble' => array_fill(0, (int) $horizon, 93)],
+        ], 200),
+        'sim.test/lines/butter-bun/forecast/to-target' => Http::response(planToTargetPayload(), 200),
+    ]);
+}
+
 it('renders the plan form with config defaults and the constraint strip', function () {
     Http::fake([
         'sim.test/lines/butter-bun' => Http::response(planLinePayload()),
     ]);
+    planFakeIndexForecast();
 
     $this->get('/rencana-produksi')
         ->assertOk()
@@ -159,6 +170,7 @@ it('keeps the form x-data expression intact in the rendered attribute', function
     Http::fake([
         'sim.test/lines/butter-bun' => Http::response(planLinePayload()),
     ]);
+    planFakeIndexForecast();
 
     $html = $this->get('/rencana-produksi')->assertOk()->getContent();
 
@@ -171,6 +183,7 @@ it('shows unavailable constraint values when the line lookup fails', function ()
     Http::fake([
         'sim.test/lines/butter-bun' => Http::response(['detail' => 'boom'], 500),
     ]);
+    planFakeIndexForecast();
 
     $this->get('/rencana-produksi')
         ->assertOk()
@@ -575,10 +588,55 @@ it('routes the production plan navigation to the new page', function () {
     Http::fake([
         'sim.test/lines/butter-bun' => Http::response(planLinePayload()),
     ]);
+    planFakeIndexForecast();
 
     $this->get('/rencana-produksi')
         ->assertOk()
         ->assertSee(route('rencana-produksi.index'), false);
+});
+
+it('seeds the forecast target and saved horizon into the plan form', function () {
+    Http::fake([
+        'sim.test/lines/butter-bun' => Http::response(planLinePayload()),
+    ]);
+    planFakeIndexForecast(14);
+
+    $this->get('/rencana-produksi')
+        ->assertOk()
+        ->assertSee('700', false)
+        ->assertSee('value="14"', false);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/forecast/to-target')
+        && ($request->data()['horizon'] ?? null) === 14);
+    Http::assertSentCount(3);
+});
+
+it('renders the plan form with no forecast hint when nothing is trained', function () {
+    Http::fake([
+        'sim.test/lines/butter-bun' => Http::response(planLinePayload()),
+        'sim.test/lines/butter-bun/forecast/metrics' => Http::response(['detail' => 'No forecast metrics, train first'], 404),
+        'sim.test/lines/butter-bun/forecast/to-target' => Http::response(['detail' => 'No forecast, train first'], 400),
+    ]);
+
+    $this->get('/rencana-produksi')
+        ->assertOk()
+        ->assertSee('Latih forecast dulu di Demand Forecasting.', false);
+});
+
+it('uses old input over config defaults when seeding after a validation redirect', function () {
+    Http::fake([
+        'sim.test/lines/butter-bun' => Http::response(planLinePayload()),
+    ]);
+    planFakeIndexForecast(14);
+
+    $this->withSession(['_old_input' => ['forecast_horizon' => '28', 'alpha' => '0,8']])
+        ->get('/rencana-produksi')
+        ->assertOk()
+        ->assertSee('value="28"', false);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/forecast/to-target')
+        && ($request->data()['horizon'] ?? null) === 28
+        && abs(($request->data()['alpha'] ?? 0) - 0.8) < 1e-9);
 });
 
 it('redirects the dashboard plan CTA to the new page', function () {

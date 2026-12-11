@@ -77,19 +77,94 @@ class ProductionPlanController extends Controller
             $constraints = null;
         }
 
+        $seed = $this->safeForecastPreview($client, $lineId);
+
         return view('rencana_produksi', [
             'constraints' => $constraints,
             'lineName' => $lineName,
             'workerCapacity' => $workerCapacity,
             'machineCapacity' => $machineCapacity,
+            'initialPreview' => $seed['preview'] ?? null,
             'defaults' => [
                 'S' => config('planoptima.plan.S'),
                 'I' => config('planoptima.plan.I'),
                 'batch' => config('planoptima.plan.batch'),
                 'alpha' => config('planoptima.plan.alpha'),
-                'forecast_horizon' => 7,
+                'forecast_horizon' => $seed['horizon'] ?? 7,
             ],
         ]);
+    }
+
+    /**
+     * Seed preview from the latest saved forecast (never trains).
+     * Saved horizon wins so the card matches Demand Forecasting; old input wins over config.
+     *
+     * @return array{horizon: int, preview: array<string, mixed>}|null
+     */
+    private function safeForecastPreview(SimulationServiceClient $client, string $lineId): ?array
+    {
+        try {
+            $metrics = $client->forecastMetrics($lineId);
+            $savedHorizon = is_array($metrics) && is_array($metrics['forecasts'] ?? null)
+                ? ($metrics['forecasts']['horizon'] ?? null)
+                : null;
+            $horizon = is_numeric($savedHorizon) && (int) $savedHorizon >= 1
+                ? (int) $savedHorizon
+                : 7;
+
+            $oldHorizon = old('forecast_horizon');
+
+            if (is_numeric($oldHorizon) && (int) $oldHorizon >= 1) {
+                $horizon = (int) $oldHorizon;
+            }
+
+            $result = $client->toTarget(
+                $lineId,
+                S: $this->oldFloat('S', (float) config('planoptima.plan.S')),
+                I: $this->oldFloat('I', (float) config('planoptima.plan.I')),
+                batch: $this->oldIntOrNull('batch', (int) config('planoptima.plan.batch')),
+                alpha: $this->oldFloat('alpha', (float) config('planoptima.plan.alpha')),
+                horizon: $horizon,
+            );
+
+            if ($result === null) {
+                return null;
+            }
+
+            return [
+                'horizon' => $horizon,
+                'preview' => [
+                    'Dhat' => $result['Dhat'] ?? null,
+                    'e_alpha' => $result['e_alpha'] ?? null,
+                    'Q_star_deterministic' => $result['Q_star_deterministic'] ?? null,
+                    'Q_star_batch' => $result['Q_star_batch'] ?? null,
+                ],
+            ];
+        } catch (SimulationServiceException) {
+            return null;
+        }
+    }
+
+    private function oldFloat(string $field, float $default): float
+    {
+        $value = old($field);
+
+        if (is_string($value) && str_contains($value, ',')) {
+            $value = str_replace(',', '.', $value);
+        }
+
+        return is_numeric($value) ? (float) $value : $default;
+    }
+
+    private function oldIntOrNull(string $field, ?int $default): ?int
+    {
+        $value = old($field);
+
+        if ($value === null || $value === '') {
+            return $default;
+        }
+
+        return is_numeric($value) ? (int) $value : $default;
     }
 
     public function preview(Request $request, SimulationServiceClient $client): JsonResponse
