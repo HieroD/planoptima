@@ -31,11 +31,34 @@ it('shows facility, manager, role and system params from the acting user', funct
         ->assertSee('Manajer Profil')
         ->assertSee('Manajer Produksi')
         ->assertSee('roti profil')
-        ->assertSee('uji-coba-line')
-        ->assertSee('sim-uji.test:9999')
-        ->assertSee('7')
-        ->assertSee('Permintaan standar')
         ->assertDontSee('Manager Uji Coba');
+});
+
+it('shows the new figma sections, tab labels and disabled placeholder fields', function () {
+    $this->get(route('profil.index'))
+        ->assertOk()
+        ->assertSee('Profil &amp; Pengaturan', false)
+        ->assertSee('Kelola akun, profil UMKM, keamanan, dan preferensi sistem.')
+        ->assertSee('Profil Pengguna &amp; UMKM', false)
+        ->assertSee('Keamanan &amp; Kata Sandi', false)
+        ->assertSee('Preferensi Sistem')
+        ->assertSee('Notifikasi')
+        ->assertSee('Akun Aktif')
+        ->assertSee('Ubah Foto')
+        ->assertSee('Terdaftar sejak')
+        ->assertSee('Informasi Pribadi')
+        ->assertSee('Profil UMKM &amp; Fasilitas', false)
+        ->assertSee('Nomor Telepon')
+        ->assertSee('Nomor telepon belum tersedia')
+        ->assertSee('Lokasi Fasilitas')
+        ->assertSee('Ubah Kata Sandi')
+        ->assertSee('Kekuatan kata sandi')
+        ->assertSee('Parameter DSS Default')
+        ->assertSee('Horizon Forecasting')
+        ->assertSee('Preferensi Notifikasi')
+        ->assertDontSee('Layanan simulasi')
+        ->assertDontSee('Timeout permintaan standar')
+        ->assertSee('Forecasting selesai diproses');
 });
 
 it('shows the acting manager and facility instead of config defaults', function () {
@@ -52,7 +75,7 @@ it('shows the acting manager and facility instead of config defaults', function 
         ->assertOk()
         ->assertSee('Roti Profil')
         ->assertSee('Andi Profil')
-        ->assertSee('butter-bun');
+        ->assertDontSee('butter-bun');
 });
 
 it('shows editable profile and password forms bound to the current user', function () {

@@ -133,7 +133,7 @@ it('shows the train form with defaults when a dataset exists', function () {
         ->assertSee('name="pmax"', false)
         ->assertSee('name="horizon"', false)
         ->assertSee('name="train_split"', false)
-        ->assertSee('Melatih… 30–60 detik', false);
+        ->assertSee('Melatih... 30–60 detik', false);
 });
 
 it('trains with valid params and shows the results summary', function () {
@@ -170,11 +170,12 @@ it('trains with valid params and shows the results summary', function () {
         ->assertSee('Rekomendasi Terbaik');
     $content = $response->getContent();
     $tableStart = strpos($content, 'Evaluasi Performa Model');
-    $arimaRowStart = strpos($content, '>ARIMA<', $tableStart);
+    $arimaRowStart = strpos($content, '<th scope="row"', $tableStart);
     $arimaRowEnd = strpos($content, '</tr>', $arimaRowStart);
     $arimaRow = substr($content, $arimaRowStart, $arimaRowEnd - $arimaRowStart);
 
-    expect($arimaRow)->toContain('—');
+    expect(str_contains($arimaRow, '10,50%'))->toBeTrue()
+        ->and(str_contains($arimaRow, 'Cukup'))->toBeTrue();
 });
 
 it('rejects out-of-range params without sending anything to FastAPI', function () {

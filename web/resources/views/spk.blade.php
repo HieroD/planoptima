@@ -29,7 +29,7 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <title>Surat Perintah Kerja — {{ $facilityName }}</title>
+    <title>Surat Perintah Kerja - {{ $facilityName }}</title>
     <style>
         body { font-family: "DejaVu Sans", sans-serif; font-size: 12px; color: #1a1a1a; margin: 0; }
         .letterhead { border-bottom: 2px solid #1a1a1a; padding-bottom: 10px; margin-bottom: 18px; text-align: center; }

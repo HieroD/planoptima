@@ -42,7 +42,7 @@
                 <p class="pt-1 text-sm leading-[20.3px] text-muted">
                     Komposisi pekerja, mesin, biaya, dan waktu untuk {{ $facilityName }}
                     @if ($planLabel)
-                        — {{ $planLabel }}
+                        {{ $planLabel }}
                     @endif
                 </p>
                 @if ($planDate)
@@ -148,7 +148,7 @@
                                 @endforeach
                             </ul>
                         @else
-                            <p class="pt-4 text-sm text-muted">Tidak tersedia — pemeriksaan batasan belum dapat dihitung.</p>
+                            <p class="pt-4 text-sm text-muted">Tidak tersedia - pemeriksaan batasan belum dapat dihitung.</p>
                         @endif
 
                         @if (collect($stations)->contains(fn ($station) => ($station['boundsAvailable'] ?? false) === false))

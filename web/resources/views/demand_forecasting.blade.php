@@ -93,7 +93,7 @@
                     </span>
                     <span x-show="submitting" x-cloak class="inline-flex items-center gap-2">
                         <x-fas-circle-notch class="size-[17px] animate-spin" />
-                        Melatih… 30–60 detik
+                        Melatih... 30–60 detik
                     </span>
                 </button>
             @endif
@@ -338,7 +338,7 @@
                     </div>
                 @else
                     <div class="mt-6 rounded-card border-[0.667px] border-line bg-surface p-6 text-sm text-muted shadow-card">
-                        Belum ada hasil latih — jalankan pelatihan di atas terlebih dahulu.
+                        Belum ada hasil latih - jalankan pelatihan di atas terlebih dahulu.
                     </div>
                 @endif
             @endif

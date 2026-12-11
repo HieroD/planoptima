@@ -123,7 +123,7 @@ it('renders monitoring with counts by status, blocking card and latest rows', fu
         ->assertSee('Monitoring Proses Sistem', false)
         ->assertSee('FastAPI terhubung', false)
         ->assertDontSee('FastAPI tidak terhubung', false)
-        ->assertSee('Proses berjalan sinkron (blocking, ADR-003) — tidak ada antrean worker; durasi eksekusi tidak tercatat, ditampilkan —.', false)
+        ->assertSee('Proses berjalan sinkron (blocking, ADR-003) - tidak ada antrean worker; durasi eksekusi tidak tercatat, ditampilkan dengan tanda kosong.', false)
         ->assertSee('Selesai', false)
         ->assertSee('Gagal', false)
         ->assertSee('Pelatihan', false);

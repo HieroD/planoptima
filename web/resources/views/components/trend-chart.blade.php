@@ -59,7 +59,7 @@
         <div x-show="loading" x-cloak class="absolute inset-0 z-10 grid place-items-center rounded-control bg-surface/70 backdrop-blur-[1px]">
             <span class="flex items-center gap-2 text-xs font-medium text-muted">
                 <span class="size-4 animate-spin rounded-full border-2 border-line border-t-brand-strong"></span>
-                Memuat tren…
+                Memuat tren...
             </span>
         </div>
 

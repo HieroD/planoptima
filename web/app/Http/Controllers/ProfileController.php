@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,19 +14,15 @@ class ProfileController extends Controller
 {
     public function index(): View
     {
-        $baseUrl = (string) config('services.sim.base_url', '');
-        $host = parse_url($baseUrl, PHP_URL_HOST);
-        $port = parse_url($baseUrl, PHP_URL_PORT);
-        $hostLabel = is_string($host) && $host !== ''
-            ? $host.($port !== null ? ":{$port}" : '')
-            : ($baseUrl !== '' ? $baseUrl : '—');
+        $user = Auth::user();
+        $nameParts = collect(explode(' ', (string) $user->name))->filter()->take(2);
 
         return view('profil', [
-            'user' => Auth::user(),
-            'roleLabel' => 'Manajer Produksi',
-            'lineId' => (string) config('services.sim.line_id', '—'),
-            'simHost' => $hostLabel,
-            'timeout' => (int) config('services.sim.timeout', 0),
+            'user' => $user,
+            'roleLabel' => $user->role === UserRole::Admin ? 'Administrator' : 'Manajer Produksi',
+            'initials' => $nameParts->map(fn (string $part): string => mb_substr($part, 0, 1))->implode(''),
+            'memberSince' => $user->created_at?->locale('id')->translatedFormat('d F Y') ?? '—',
+            'activeTab' => 'profil',
         ]);
     }
 
@@ -40,7 +37,8 @@ class ProfileController extends Controller
         Auth::user()->update($validated);
 
         return redirect()->route('profil.index')
-            ->with('success', 'Profil berhasil diperbarui.');
+            ->with('success', 'Profil berhasil diperbarui.')
+            ->with('active_tab', 'profil');
     }
 
     public function password(Request $request): RedirectResponse
@@ -56,6 +54,7 @@ class ProfileController extends Controller
         Auth::user()->update(['password' => Hash::make($validated['password'])]);
 
         return redirect()->route('profil.index')
-            ->with('success', 'Kata sandi berhasil diubah.');
+            ->with('success', 'Kata sandi berhasil diubah.')
+            ->with('active_tab', 'keamanan');
     }
 }

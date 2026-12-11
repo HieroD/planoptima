@@ -40,7 +40,9 @@ Route::middleware(['auth', 'auth.session', 'role:production_manager'])->group(fu
     Route::post('/rencana-produksi', [ProductionPlanController::class, 'store'])->name('rencana-produksi.store');
 
     Route::get('/hasil-optimasi', [ProductionPlanController::class, 'result'])->name('hasil-optimasi.index');
+    Route::get('/hasil-optimasi/{productionPlan}', [ProductionPlanController::class, 'result'])->whereNumber('productionPlan')->name('hasil-optimasi.show');
     Route::get('/hasil-optimasi/spk', [ProductionPlanController::class, 'spk'])->name('hasil-optimasi.spk');
+    Route::get('/hasil-optimasi/{productionPlan}/spk', [ProductionPlanController::class, 'spk'])->whereNumber('productionPlan')->name('hasil-optimasi.spk.show');
 
     Route::get('/riwayat-perencanaan', [PlanningHistoryController::class, 'index'])->name('riwayat-perencanaan.index');
     Route::get('/riwayat-perencanaan/{productionPlan}', [PlanningHistoryController::class, 'show'])->name('riwayat-perencanaan.show');

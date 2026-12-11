@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>Monitoring Proses Sistem — {{ config('app.name', 'PlanOptima') }}</title>
+        <title>Monitoring Proses Sistem - {{ config('app.name', 'PlanOptima') }}</title>
 
         @fonts
 
@@ -50,7 +50,7 @@
             <div class="space-y-6 pt-6" x-data="{ refreshTimer: null, init() { this.refreshTimer = setInterval(() => location.reload(), 15000); }, destroy() { clearInterval(this.refreshTimer); } }">
                 <section class="rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card" aria-label="Informasi proses">
                     <h2 class="font-display text-lg leading-[23.4px] tracking-[-0.25px] text-ink">Mode Eksekusi</h2>
-                    <p class="pt-1 text-sm text-muted">Proses berjalan sinkron (blocking, ADR-003) — tidak ada antrean worker; durasi eksekusi tidak tercatat, ditampilkan —.</p>
+                    <p class="pt-1 text-sm text-muted">Proses berjalan sinkron (blocking, ADR-003) - tidak ada antrean worker; durasi eksekusi tidak tercatat, ditampilkan dengan tanda kosong.</p>
                     <p class="pt-1 text-xs text-muted">Halaman ini memuat ulang otomatis setiap 15 detik.</p>
                 </section>
 

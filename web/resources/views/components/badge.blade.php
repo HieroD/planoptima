@@ -8,6 +8,7 @@
         'success' => 'bg-success-soft text-success',
         'danger' => 'bg-danger-soft text-danger',
         'warning' => 'bg-warning-soft text-warning',
+        'info' => 'bg-brand-soft text-brand-strong',
         default => 'bg-canvas text-muted',
     };
 @endphp

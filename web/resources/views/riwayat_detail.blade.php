@@ -21,15 +21,15 @@
                 <p class="pt-1 text-sm leading-[20.3px] text-muted">
                     Detail rencana produksi {{ $facilityName }}
                     @if ($plan->created_at)
-                        — {{ $plan->created_at->locale('id')->translatedFormat('d M Y H:i') }}
+                        {{ $plan->created_at->locale('id')->translatedFormat('d M Y H:i') }}
                     @endif
                 </p>
                 <p class="pt-1 text-sm leading-[20.3px] text-muted">Dibuat oleh {{ $plan->creator?->name ?? '—' }}</p>
             </div>
 
             <div class="flex flex-wrap items-center gap-3">
-                <x-badge :tone="$plan->target_source->tone()">{{ $plan->target_source->label() }}</x-badge>
-                <x-badge :tone="$plan->status->tone()">{{ $plan->status->label() }}</x-badge>
+                <x-badge :tone="$plan->target_source->value === 'forecast' ? 'info' : 'warning'">{{ $plan->target_source->figmaLabel() }}</x-badge>
+                <x-badge :tone="$plan->status->tone()">{{ $plan->status->figmaLabel() }}</x-badge>
                 <a href="{{ route('riwayat-perencanaan.index') }}" class="inline-flex h-11 items-center justify-center gap-2 rounded-control border-[0.667px] border-line bg-canvas px-4 text-xs font-semibold text-ink transition-colors hover:bg-surface">
                     <x-fas-arrow-left class="size-[17px]" />
                     Kembali ke Riwayat
@@ -109,7 +109,7 @@
                         </table>
                     </div>
                 @else
-                    <p class="pt-4 text-sm text-muted">Tidak tersedia — komposisi stasiun belum tersimpan untuk rencana ini.</p>
+                    <p class="pt-4 text-sm text-muted">Tidak tersedia - komposisi stasiun belum tersimpan untuk rencana ini.</p>
                 @endif
             </section>
         </div>

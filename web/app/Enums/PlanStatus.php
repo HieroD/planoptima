@@ -25,4 +25,14 @@ enum PlanStatus: string
             self::Pending => 'warning',
         };
     }
+
+    /** Figma Riwayat vocabulary (display-only mapping, view-level). */
+    public function figmaLabel(): string
+    {
+        return match ($this) {
+            self::Layak => 'Feasible',
+            self::TidakLayak => 'Infeasible',
+            self::Pending => 'Draft',
+        };
+    }
 }

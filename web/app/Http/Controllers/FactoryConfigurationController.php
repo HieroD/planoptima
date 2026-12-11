@@ -84,7 +84,7 @@ class FactoryConfigurationController extends Controller
             ->with('staffings_sample', $sample);
 
         if ($count === null) {
-            $redirect->with('staffings_warning', 'Sampel staffing tidak tersedia — konfigurasi tetap tersimpan.');
+            $redirect->with('staffings_warning', 'Sampel staffing tidak tersedia - konfigurasi tetap tersimpan.');
         }
 
         return $redirect;

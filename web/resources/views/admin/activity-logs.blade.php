@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>Log Aktivitas — {{ config('app.name', 'PlanOptima') }}</title>
+        <title>Log Aktivitas - {{ config('app.name', 'PlanOptima') }}</title>
 
         @fonts
 

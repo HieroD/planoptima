@@ -246,5 +246,5 @@ it('returns 404 for the dropped profil placeholder and serves profil instead', f
 
     $this->get('/profil')
         ->assertOk()
-        ->assertSee('Profil dan Pengaturan');
+        ->assertSee('Profil &amp; Pengaturan', false);
 });

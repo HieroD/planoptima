@@ -242,14 +242,14 @@ class ProductionPlanController extends Controller
             ]);
     }
 
-    public function result(SimulationServiceClient $client): View
+    public function result(SimulationServiceClient $client, ?ProductionPlan $productionPlan = null): View
     {
-        return view('hasil_optimasi', $this->resolvePlanPayload($client));
+        return view('hasil_optimasi', $this->resolvePlanPayload($client, $productionPlan));
     }
 
-    public function spk(SimulationServiceClient $client): Response|RedirectResponse
+    public function spk(SimulationServiceClient $client, ?ProductionPlan $productionPlan = null): Response|RedirectResponse
     {
-        $payload = $this->resolvePlanPayload($client, withConstraints: false);
+        $payload = $this->resolvePlanPayload($client, $productionPlan, withConstraints: false);
 
         if ($payload['state'] !== 'ready') {
             return redirect()->route('hasil-optimasi.index')
@@ -522,7 +522,7 @@ class ProductionPlanController extends Controller
                 : [
                     'label' => 'Durasi operasi',
                     'passed' => null,
-                    'detail' => 'Tidak tersedia — batas jam tidak diketahui.',
+                    'detail' => 'Tidak tersedia - batas jam tidak diketahui.',
                     'available' => false,
                 ];
         }

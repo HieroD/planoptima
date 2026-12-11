@@ -141,7 +141,7 @@
                                         </span>
                                         <span class="min-w-0 flex-1">
                                             <span class="block font-display text-xs font-semibold text-ink">Gunakan Hasil Forecasting (Otomatis)</span>
-                                            <span class="block pt-[3px] text-[10px] leading-[14.5px] text-muted">Rekomendasi ensemble — hitung Q* lewat pratinjau di bawah.</span>
+                                            <span class="block pt-[3px] text-[10px] leading-[14.5px] text-muted">Rekomendasi ensemble - hitung Q* lewat pratinjau di bawah.</span>
                                             <span class="block pt-[3px] font-display font-bold text-brand">
                                                 <span class="text-[22px] leading-[normal]" x-text="formatNumber(previewResult?.Q_star_batch)"></span>
                                                 <span class="text-[10px]">unit</span>
@@ -217,10 +217,10 @@
                                             <span x-show="!previewLoading" class="inline-flex items-center gap-2">Pratinjau target</span>
                                             <span x-show="previewLoading" x-cloak class="inline-flex items-center gap-2">
                                                 <x-fas-circle-notch class="size-[17px] animate-spin" />
-                                                Menghitung…
+                                                Menghitung...
                                             </span>
                                         </button>
-                                        <p class="text-sm text-muted">Pratinjau hanya perkiraan — nilai formulir yang dikirim saat membuat rencana.</p>
+                                        <p class="text-sm text-muted">Pratinjau hanya perkiraan - nilai formulir yang dikirim saat membuat rencana.</p>
                                     </div>
 
                                     <div x-show="previewError" x-cloak class="mt-4 rounded-[12px] border-[0.667px] border-danger/30 bg-danger-soft p-4 text-sm text-danger" role="alert">
@@ -293,7 +293,7 @@
                                 </div>
 
                                 @if ($constraints === null)
-                                    <p class="pt-4 text-sm text-muted">Tidak tersedia — layanan simulasi tidak dapat dijangkau. Formulir tetap dapat dipakai.</p>
+                                    <p class="pt-4 text-sm text-muted">Tidak tersedia - layanan simulasi tidak dapat dijangkau. Formulir tetap dapat dipakai.</p>
                                 @endif
                             </div>
                         </section>
@@ -340,7 +340,7 @@
                             </span>
                             <span x-show="submitting" x-cloak class="inline-flex items-center gap-2">
                                 <x-fas-circle-notch class="size-[17px] animate-spin" />
-                                Menjalankan optimasi… jangan tutup halaman
+                                Menjalankan optimasi... jangan tutup halaman
                             </span>
                         </button>
                         <p class="pt-3 text-center text-[10px] leading-[14.5px] text-muted">Optimasi berjalan langsung dan bisa memakan waktu beberapa menit.</p>

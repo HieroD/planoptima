@@ -208,7 +208,7 @@
                           });
                           const count = document.querySelectorAll('#station-list > [data-process-index]').length;
                           const addBtn = document.getElementById('add-station-button');
-                          if (addBtn) addBtn.classList.toggle('hidden', count >= 6);
+                          if (addBtn) { addBtn.classList.toggle('hidden', count >= 6); addBtn.classList.toggle('inline-flex', count < 6); }
                           document.querySelectorAll('[data-delete-button]').forEach((btn) => { btn.disabled = count <= 1; });
                       },
                       addProcess() {
@@ -248,7 +248,7 @@
                                     <h2 class="pt-1 font-display text-lg leading-[23.4px] tracking-[-0.25px] text-ink">Susun Stasiun &amp; Tipe Proses</h2>
                                     <p class="pt-1 text-xs leading-[17.4px] text-muted">Seret stasiun untuk mengubah urutan proses produksi.</p>
                                 </div>
-                                <button type="button" id="add-station-button" @click="addProcess()" class="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-brand px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-strong {{ $processCount >= 6 ? 'hidden' : '' }}">
+                                <button type="button" id="add-station-button" @click="addProcess()" class="h-11 items-center justify-center gap-2 rounded-control bg-brand px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-strong {{ $processCount >= 6 ? 'hidden' : 'inline-flex' }}">
                                     <x-fas-plus class="size-[17px]" />
                                     Tambah Stasiun
                                 </button>
@@ -313,7 +313,7 @@
                             <div data-block-container="2" class="mt-4 space-y-4">
                                 @foreach ($displayProcesses as $i => $process)
                                     <div data-process-index="{{ $i }}" class="rounded-control border-[0.667px] border-line bg-canvas/60 p-4">
-                                        <p class="text-sm font-semibold text-ink"><span data-process-prefix>P{{ $i + 1 }}</span> — <span data-process-name>{{ $process['name'] ?? '' }}</span></p>
+                                        <p class="text-sm font-semibold text-ink"><span data-process-prefix>P{{ $i + 1 }}</span> - <span data-process-name>{{ $process['name'] ?? '' }}</span></p>
                                         <div class="grid gap-4 pt-3 sm:grid-cols-3">
                                             <div>
                                                 <label for="proc-{{ $i }}-alpha" class="text-xs font-semibold uppercase tracking-wide text-muted">Alpha (input) <span class="text-danger" aria-hidden="true">*</span></label>
@@ -347,7 +347,7 @@
                             <div data-block-container="3" class="mt-4 space-y-4">
                                 @foreach ($displayProcesses as $i => $process)
                                     <div data-process-index="{{ $i }}" class="rounded-control border-[0.667px] border-line bg-canvas/60 p-4">
-                                        <p class="text-sm font-semibold text-ink"><span data-process-prefix>P{{ $i + 1 }}</span> — <span data-process-name>{{ $process['name'] ?? '' }}</span></p>
+                                        <p class="text-sm font-semibold text-ink"><span data-process-prefix>P{{ $i + 1 }}</span> - <span data-process-name>{{ $process['name'] ?? '' }}</span></p>
                                         <div class="grid gap-4 pt-3 sm:grid-cols-3 lg:grid-cols-4">
                                             <div>
                                                 <label for="proc-{{ $i }}-rho" class="text-xs font-semibold uppercase tracking-wide text-muted">Rho (laju) <span class="text-danger" aria-hidden="true">*</span></label>
@@ -422,7 +422,7 @@
                             <div data-block-container="4" class="mt-4 space-y-4">
                                 @foreach ($displayProcesses as $i => $process)
                                     <div data-process-index="{{ $i }}" class="rounded-control border-[0.667px] border-line bg-canvas/60 p-4">
-                                        <p class="text-sm font-semibold text-ink"><span data-process-prefix>P{{ $i + 1 }}</span> — <span data-process-name>{{ $process['name'] ?? '' }}</span></p>
+                                        <p class="text-sm font-semibold text-ink"><span data-process-prefix>P{{ $i + 1 }}</span> - <span data-process-name>{{ $process['name'] ?? '' }}</span></p>
                                         <div class="grid gap-4 pt-3 sm:grid-cols-3 lg:grid-cols-6">
                                             @foreach ([
                                                 ['Mmin', 'Mesin min'],
@@ -449,7 +449,7 @@
                         <section x-show="step === 5" x-cloak class="rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card" aria-label="Langkah 5: Biaya">
                             <p class="text-[9px] font-bold tracking-[0.8px] text-brand">LANGKAH 5 DARI 5</p>
                             <h2 class="pt-1 font-display text-lg leading-[23.4px] tracking-[-0.25px] text-ink">5. Biaya</h2>
-                            <p class="pt-1 text-xs leading-[17.4px] text-muted">Biaya per proses dan biaya pekerja global. Menyimpan selalu melatih ulang model — termasuk perubahan biaya saja.</p>
+                            <p class="pt-1 text-xs leading-[17.4px] text-muted">Biaya per proses dan biaya pekerja global. Menyimpan selalu melatih ulang model - termasuk perubahan biaya saja.</p>
 
                             <div class="grid gap-4 pt-4 sm:grid-cols-2">
                                 <div>
@@ -476,7 +476,7 @@
                                 <div>
                                     <label for="train_splits" class="text-xs font-semibold uppercase tracking-wide text-muted">Train splits (pisahkan koma, desimal titik) <span class="text-danger" aria-hidden="true">*</span></label>
                                     <input id="train_splits" type="text" name="train_splits" value="{{ $oldGlobals['train_splits'] }}" placeholder="0.25, 0.5, 0.75" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
-                                    <p class="pt-1 text-xs text-muted">Contoh: 0.25, 0.5 — setiap nilai harus di antara 0 dan 1.</p>
+                                    <p class="pt-1 text-xs text-muted">Contoh: 0.25, 0.5 - setiap nilai harus di antara 0 dan 1.</p>
                                     @error('train_splits')
                                         <p class="pt-2 text-sm text-danger">{{ $message }}</p>
                                     @enderror
@@ -486,7 +486,7 @@
                             <div data-block-container="5" class="mt-4 space-y-4">
                                 @foreach ($displayProcesses as $i => $process)
                                     <div data-process-index="{{ $i }}" class="rounded-control border-[0.667px] border-line bg-canvas/60 p-4">
-                                        <p class="text-sm font-semibold text-ink"><span data-process-prefix>P{{ $i + 1 }}</span> — <span data-process-name>{{ $process['name'] ?? '' }}</span></p>
+                                        <p class="text-sm font-semibold text-ink"><span data-process-prefix>P{{ $i + 1 }}</span> - <span data-process-name>{{ $process['name'] ?? '' }}</span></p>
                                         <div class="grid gap-4 pt-3 sm:grid-cols-3">
                                             <div>
                                                 <label for="proc-{{ $i }}-CMdaily" class="text-xs font-semibold uppercase tracking-wide text-muted">CMdaily <span class="text-danger" aria-hidden="true">*</span></label>
@@ -502,7 +502,7 @@
 
                             <div class="mt-6 rounded-control border-[0.667px] border-danger/30 bg-danger-soft p-4 text-sm text-danger" role="alert">
                                 <p class="font-semibold">Peringatan: menyimpan melatih ulang model.</p>
-                                <p class="pt-1">Setelah disimpan, layanan akan melatih ulang beberapa menit — jangan tutup halaman ini. Perubahan biaya saja pun tetap melatih ulang model secara penuh; tidak ada penyimpanan biaya-tanpa-latihan. Perubahan di langkah ini tetap melatih ulang.</p>
+                                <p class="pt-1">Setelah disimpan, layanan akan melatih ulang beberapa menit - jangan tutup halaman ini. Perubahan biaya saja pun tetap melatih ulang model secara penuh; tidak ada penyimpanan biaya-tanpa-latihan. Perubahan di langkah ini tetap melatih ulang.</p>
                             </div>
                         </section>
                     </div>
@@ -521,7 +521,7 @@
                                 <div>
                                     <label for="CLdaily" class="text-xs font-semibold text-ink">Upah Harian per Pekerja <span class="text-danger" aria-hidden="true">*</span></label>
                                     <input id="CLdaily" type="text" inputmode="decimal" name="CLdaily" value="{{ $oldGlobals['CLdaily'] }}" class="mt-2 block w-full rounded-control border-[0.667px] border-line bg-canvas px-3 py-2 text-sm text-ink">
-                                    <p class="pt-1 text-[11px] leading-[16.5px] text-muted">Nilai dalam ribuan rupiah — 300 berarti Rp300.000 per pekerja per hari.</p>
+                                    <p class="pt-1 text-[11px] leading-[16.5px] text-muted">Nilai dalam ribuan rupiah - 300 berarti Rp300.000 per pekerja per hari.</p>
                                     @error('CLdaily')
                                         <p class="pt-2 text-sm text-danger">{{ $message }}</p>
                                     @enderror
@@ -581,7 +581,7 @@
                             </span>
                             <span x-show="submitting" x-cloak class="inline-flex items-center gap-2">
                                 <x-fas-circle-notch class="size-[17px] animate-spin" />
-                                Menyimpan + melatih ulang… beberapa menit, jangan tutup halaman
+                                Menyimpan + melatih ulang... beberapa menit, jangan tutup halaman
                             </span>
                         </button>
                     </div>
@@ -630,7 +630,7 @@
             </div>
         </div>
         <div data-process-index="2" class="rounded-control border-[0.667px] border-line bg-canvas/60 p-4">
-            <p class="text-sm font-semibold text-ink"><span data-process-prefix>P1</span> — <span data-process-name></span></p>
+            <p class="text-sm font-semibold text-ink"><span data-process-prefix>P1</span> - <span data-process-name></span></p>
             <div class="grid gap-4 pt-3 sm:grid-cols-3">
                 <div>
                     <label for="proc--i--alpha" class="text-xs font-semibold uppercase tracking-wide text-muted">Alpha (input) <span class="text-danger" aria-hidden="true">*</span></label>
@@ -647,7 +647,7 @@
             </div>
         </div>
         <div data-process-index="3" class="rounded-control border-[0.667px] border-line bg-canvas/60 p-4">
-            <p class="text-sm font-semibold text-ink"><span data-process-prefix>P1</span> — <span data-process-name></span></p>
+            <p class="text-sm font-semibold text-ink"><span data-process-prefix>P1</span> - <span data-process-name></span></p>
             <div class="grid gap-4 pt-3 sm:grid-cols-3 lg:grid-cols-4">
                 <div>
                     <label for="proc--i--rho" class="text-xs font-semibold uppercase tracking-wide text-muted">Rho (laju) <span class="text-danger" aria-hidden="true">*</span></label>
@@ -676,7 +676,7 @@
             </div>
         </div>
         <div data-process-index="4" class="rounded-control border-[0.667px] border-line bg-canvas/60 p-4">
-            <p class="text-sm font-semibold text-ink"><span data-process-prefix>P1</span> — <span data-process-name></span></p>
+            <p class="text-sm font-semibold text-ink"><span data-process-prefix>P1</span> - <span data-process-name></span></p>
             <div class="grid gap-4 pt-3 sm:grid-cols-3 lg:grid-cols-6">
                 <div>
                     <label for="proc--i--Mmin" class="text-xs font-semibold uppercase tracking-wide text-muted">Mesin min <span class="text-danger" aria-hidden="true">*</span></label>
@@ -705,7 +705,7 @@
             </div>
         </div>
         <div data-process-index="5" class="rounded-control border-[0.667px] border-line bg-canvas/60 p-4">
-            <p class="text-sm font-semibold text-ink"><span data-process-prefix>P1</span> — <span data-process-name></span></p>
+            <p class="text-sm font-semibold text-ink"><span data-process-prefix>P1</span> - <span data-process-name></span></p>
             <div class="grid gap-4 pt-3 sm:grid-cols-3">
                 <div>
                     <label for="proc--i--CMdaily" class="text-xs font-semibold uppercase tracking-wide text-muted">CMdaily <span class="text-danger" aria-hidden="true">*</span></label>

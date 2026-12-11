@@ -15,6 +15,15 @@ enum TargetSource: string
         };
     }
 
+    /** Figma Riwayat vocabulary (display-only mapping, view-level). */
+    public function figmaLabel(): string
+    {
+        return match ($this) {
+            self::Manual => 'Manual Override',
+            self::Forecast => 'ARIMA-LSTM',
+        };
+    }
+
     public function tone(): string
     {
         return match ($this) {

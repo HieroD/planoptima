@@ -24,7 +24,7 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Admin PlanOptima',
                 'email_verified_at' => now(),
-                'password' => bcrypt('password'),
+                'password' => 'password',
                 'role' => 'admin',
                 'is_active' => true,
             ]
@@ -35,7 +35,7 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Manajer Produksi',
                 'email_verified_at' => now(),
-                'password' => bcrypt('password'),
+                'password' => 'password',
                 'role' => 'production_manager',
                 'is_active' => true,
                 'facility_name' => 'Roti Makmur',

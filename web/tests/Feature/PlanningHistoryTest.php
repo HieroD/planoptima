@@ -38,12 +38,46 @@ it('lists both factory states with status badges, source labels and full rupiah 
         ->assertOk()
         ->assertSee('Skenario Manual Lebaran')
         ->assertSee('Skenario Otomatis Mingguan')
-        ->assertSee('Layak')
-        ->assertSee('Tidak Layak')
-        ->assertSee('Manual')
-        ->assertSee('Otomatis')
+        ->assertSee('Feasible')
+        ->assertSee('Infeasible')
+        ->assertSee('Manual Override')
+        ->assertSee('ARIMA-LSTM')
         ->assertSee('Rp18.450.000', false)
         ->assertSee('Rp9.250.000', false);
+});
+
+it('shows figma kpis, tab counts and the selected scenario panel', function () {
+    phSeedPlan(['name' => 'KPI Layak', 'status' => 'layak', 'target_yield' => 1000, 'result_yield' => 900, 'cost' => 900]);
+    phSeedPlan(['name' => 'KPI Pending', 'status' => 'pending', 'target_yield' => 500, 'result_yield' => 500, 'cost' => 600]);
+
+    $this->get('/riwayat-perencanaan?status=layak')
+        ->assertOk()
+        ->assertSee('Rata-rata Pemenuhan Target')
+        ->assertSee('Efisiensi Biaya per Unit')
+        ->assertSee('Total Volume Terencana')
+        ->assertSee('93,3%', false)
+        ->assertSee('Rp1.071', false)
+        ->assertSee('1.400', false)
+        ->assertSee('Semua')
+        ->assertSee('Feasible')
+        ->assertSee('Infeasible')
+        ->assertSee('Draft')
+        ->assertSee('Skenario Terpilih')
+        ->assertSee('Cetak SPK')
+        ->assertSee('Simulasi Ulang')
+        ->assertSee('Buka Optimasi Lengkap');
+});
+
+it('downloads a pinned spk and opens the pinned result', function () {
+    $plan = phSeedPlan(['name' => 'Pinned SPK', 'target_yield' => 700, 'result_yield' => 695]);
+
+    $this->get(route('hasil-optimasi.spk.show', $plan))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+
+    $this->get(route('hasil-optimasi.show', $plan))
+        ->assertOk()
+        ->assertSee('Pinned SPK');
 });
 
 it('searches name and manual reason, with null reasons never matching', function () {
@@ -81,7 +115,8 @@ it('filters by status and target source', function () {
     $this->get('/riwayat-perencanaan?status=layak')
         ->assertOk()
         ->assertSee('Skenario Layak Manual')
-        ->assertDontSee('Skenario Tidak Layak Forecast');
+        ->assertDontSee('Skenario Tidak Layak Forecast')
+        ->assertSee('Feasible');
 
     $this->get('/riwayat-perencanaan?target_source=forecast')
         ->assertOk()
@@ -215,7 +250,7 @@ it('shows the station table and inputs on the detail page for a manual plan', fu
         ->assertSee('15 Mar 2026 09:30')
         ->assertSee('Manual')
         ->assertSee('Alasan detail unik')
-        ->assertSee('Layak')
+        ->assertSee('Feasible')
         ->assertSee('700')
         ->assertSee('695')
         ->assertSee('Rp18.450.000', false)
@@ -238,8 +273,8 @@ it('hides the manual reason block for a forecast plan', function () {
 
     $this->get(route('riwayat-perencanaan.show', $plan))
         ->assertOk()
-        ->assertSee('Otomatis')
-        ->assertSee('Tidak Layak')
+        ->assertSee('ARIMA-LSTM')
+        ->assertSee('Infeasible')
         ->assertDontSee('Alasan manual');
 });
 
@@ -256,7 +291,7 @@ it('renders the pending badge, dash for a null name, and dash creator on detail'
 
     $this->get(route('riwayat-perencanaan.show', $plan))
         ->assertOk()
-        ->assertSee('Menunggu');
+        ->assertSee('Draft');
 });
 
 it('returns 404 for a nonexistent plan id', function () {
