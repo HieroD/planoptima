@@ -1,13 +1,21 @@
 @php
     $errorBag = session('errors')?->getBag('default');
     $initialStep = 1;
+    $stepHasError = [1 => false, 2 => false, 3 => false, 4 => false, 5 => false];
+    $stepLabels = [1 => 'Susun Stasiun', 2 => 'Konversi Material', 3 => 'Waktu & Kapasitas', 4 => 'Batasan Sumber Daya', 5 => 'Biaya'];
 
     if ($errorBag !== null) {
-        foreach ($errorBag->keys() as $key) {
-            if (str_starts_with($key, 'processes.')) {
-                $segment = explode('.', $key)[2] ?? '';
+        $resolvedInitialStep = false;
 
-                $initialStep = match ($segment) {
+        foreach ($errorBag->keys() as $key) {
+            $stepForKey = match ($key) {
+                'Rmin', 'Rmax', 'Tmax' => 4,
+                'CLdaily', 'name', 'train_n_samples', 'train_splits', 'config' => 5,
+                default => null,
+            };
+
+            if ($stepForKey === null && str_starts_with($key, 'processes.')) {
+                $stepForKey = match (explode('.', $key)[2] ?? '') {
                     'name', 'operation_type' => 1,
                     'alpha', 'beta' => 2,
                     'rho', 'tau_ut', 'tau_bt', 't_ut', 't_bt', 't_set' => 3,
@@ -15,17 +23,15 @@
                     'CMdaily', 'CLdaily', 'train_n_samples', 'train_splits' => 5,
                     default => 1,
                 };
-                break;
             }
 
-            if (in_array($key, ['Rmin', 'Rmax', 'Tmax'], true)) {
-                $initialStep = 4;
-                break;
-            }
+            if ($stepForKey !== null) {
+                $stepHasError[$stepForKey] = true;
 
-            if (in_array($key, ['CLdaily', 'name', 'train_n_samples', 'train_splits', 'config'], true)) {
-                $initialStep = 5;
-                break;
+                if (! $resolvedInitialStep) {
+                    $initialStep = $stepForKey;
+                    $resolvedInitialStep = true;
+                }
             }
         }
     }
@@ -239,13 +245,46 @@
 
                 @csrf
 
+                <nav aria-label="Langkah konfigurasi" class="sticky top-[72px] z-20 -mx-4 mb-6 border-b-[0.667px] border-line bg-surface px-4 py-3 shadow-card sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+                    <ol class="flex gap-2 overflow-x-auto whitespace-nowrap pb-1">
+                        @foreach ($stepLabels as $stepNum => $stepLabel)
+                            <li class="shrink-0">
+                                <button type="button"
+                                        @click="step = {{ $stepNum }}"
+                                        :disabled="submitting"
+                                        :aria-current="step === {{ $stepNum }} ? 'step' : false"
+                                        aria-label="Langkah {{ $stepNum }}: {{ $stepLabel }}"
+                                        class="inline-flex h-11 items-center gap-2 rounded-control border-[0.667px] border-line px-4 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                                        :class="step === {{ $stepNum }} ? 'border-brand bg-brand text-white' : (step > {{ $stepNum }} ? 'border-line bg-brand-soft text-brand-deep' : 'bg-surface text-muted hover:bg-canvas')">
+                                    <span class="relative grid size-6 shrink-0 place-items-center rounded-full border-[0.667px] text-[11px] font-bold"
+                                          :class="step === {{ $stepNum }} ? 'border-white/60 bg-white/20 text-white' : (step > {{ $stepNum }} ? 'border-brand-mid bg-brand-soft text-brand-deep' : 'border-line bg-canvas text-muted')">
+                                        <span x-show="step > {{ $stepNum }}" x-cloak>
+                                            <x-fas-check class="size-3" />
+                                        </span>
+                                        <span x-show="step <= {{ $stepNum }}">{{ $stepNum }}</span>
+                                        @if ($stepHasError[$stepNum])
+                                            <span data-step-error="{{ $stepNum }}" class="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border border-white bg-danger" aria-hidden="true"></span>
+                                        @endif
+                                    </span>
+                                    <span>{{ $stepLabel }}</span>
+                                    @if ($stepHasError[$stepNum])
+                                        <span class="sr-only">(ada kesalahan)</span>
+                                    @endif
+                                </button>
+                            </li>
+                        @endforeach
+                    </ol>
+                    <div class="mt-2 h-1 overflow-hidden rounded-pill bg-line/60" aria-hidden="true">
+                        <div class="h-full bg-brand transition-all" :style="'width: ' + (step / 5 * 100) + '%'"></div>
+                    </div>
+                </nav>
+
                 <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_417px]">
                     <div class="min-w-0 space-y-6">
                         <section x-show="step === 1" x-cloak class="rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card" aria-label="Langkah 1: Tipe proses">
                             <div class="flex flex-wrap items-start justify-between gap-3">
                                 <div>
-                                    <p class="text-[9px] font-bold tracking-[0.8px] text-brand">LANGKAH 1 DARI 5</p>
-                                    <h2 class="pt-1 font-display text-lg leading-[23.4px] tracking-[-0.25px] text-ink">Susun Stasiun &amp; Tipe Proses</h2>
+                                    <h2 class="font-display text-lg leading-[23.4px] tracking-[-0.25px] text-ink">Susun Stasiun &amp; Tipe Proses</h2>
                                     <p class="pt-1 text-xs leading-[17.4px] text-muted">Seret stasiun untuk mengubah urutan proses produksi.</p>
                                 </div>
                                 <button type="button" id="add-station-button" @click="addProcess()" class="h-11 items-center justify-center gap-2 rounded-control bg-brand px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-strong {{ $processCount >= 6 ? 'hidden' : 'inline-flex' }}">
@@ -306,7 +345,7 @@
                         </section>
 
                         <section x-show="step === 2" x-cloak class="rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card" aria-label="Langkah 2: Konversi material">
-                            <p class="text-[9px] font-bold tracking-[0.8px] text-brand">LANGKAH 2 DARI 5</p>
+                            
                             <h2 class="pt-1 font-display text-lg leading-[23.4px] tracking-[-0.25px] text-ink">2. Konversi Material</h2>
                             <p class="pt-1 text-xs leading-[17.4px] text-muted">Alpha = jumlah input, beta = jumlah output. Rasio konversi = beta / alpha.</p>
 
@@ -340,7 +379,7 @@
                         </section>
 
                         <section x-show="step === 3" x-cloak class="rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card" aria-label="Langkah 3: Waktu dan kapasitas">
-                            <p class="text-[9px] font-bold tracking-[0.8px] text-brand">LANGKAH 3 DARI 5</p>
+                            
                             <h2 class="pt-1 font-display text-lg leading-[23.4px] tracking-[-0.25px] text-ink">3. Waktu &amp; Kapasitas</h2>
                             <p class="pt-1 text-xs leading-[17.4px] text-muted">Laju proses (rho), pemilih transfer tau, dan waktu transfer/setup per proses.</p>
 
@@ -398,7 +437,7 @@
                         </section>
 
                         <section x-show="step === 4" x-cloak class="rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card" aria-label="Langkah 4: Batasan sumber daya">
-                            <p class="text-[9px] font-bold tracking-[0.8px] text-brand">LANGKAH 4 DARI 5</p>
+                            
                             <h2 class="pt-1 font-display text-lg leading-[23.4px] tracking-[-0.25px] text-ink">4. Batasan Sumber Daya</h2>
                             <p class="pt-1 text-xs leading-[17.4px] text-muted">Minimum/maksimum mesin dan pekerja per proses, koefisien Lm/Mlabor, serta Rmin/Rmax global.</p>
 
@@ -447,7 +486,7 @@
                         </section>
 
                         <section x-show="step === 5" x-cloak class="rounded-card border-[0.667px] border-line bg-surface p-6 shadow-card" aria-label="Langkah 5: Biaya">
-                            <p class="text-[9px] font-bold tracking-[0.8px] text-brand">LANGKAH 5 DARI 5</p>
+                            
                             <h2 class="pt-1 font-display text-lg leading-[23.4px] tracking-[-0.25px] text-ink">5. Biaya</h2>
                             <p class="pt-1 text-xs leading-[17.4px] text-muted">Biaya per proses dan biaya pekerja global. Menyimpan selalu melatih ulang model - termasuk perubahan biaya saja.</p>
 
@@ -569,6 +608,7 @@
                         <button type="button" x-show="step > 1" x-cloak @click="step--" class="inline-flex h-11 items-center justify-center gap-2 rounded-control border-[0.667px] border-line bg-canvas px-4 text-xs font-semibold text-ink transition-colors hover:bg-surface">
                             Sebelumnya
                         </button>
+                        <span class="text-xs font-semibold text-muted" aria-live="polite">Langkah <span x-text="step"></span> dari 5</span>
                     </div>
                     <div class="flex flex-wrap items-center gap-3">
                         <button type="button" x-show="step < 5" x-cloak @click="step++" class="inline-flex h-11 items-center justify-center gap-2 rounded-control border-[0.667px] border-line bg-canvas px-4 text-xs font-semibold text-ink transition-colors hover:bg-surface">

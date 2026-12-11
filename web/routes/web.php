@@ -36,7 +36,6 @@ Route::middleware(['auth', 'auth.session', 'role:production_manager'])->group(fu
     Route::post('/demand-forecasting/train', [ForecastController::class, 'train'])->name('demand-forecasting.train');
 
     Route::get('/rencana-produksi', [ProductionPlanController::class, 'index'])->name('rencana-produksi.index');
-    Route::post('/rencana-produksi/preview', [ProductionPlanController::class, 'preview'])->name('rencana-produksi.preview');
     Route::post('/rencana-produksi', [ProductionPlanController::class, 'store'])->name('rencana-produksi.store');
 
     Route::get('/hasil-optimasi', [ProductionPlanController::class, 'result'])->name('hasil-optimasi.index');

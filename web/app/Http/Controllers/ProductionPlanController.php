@@ -14,7 +14,6 @@ use App\Models\ProductionPlan;
 use App\Services\SimulationServiceClient;
 use App\Support\ActivityLogger;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -86,18 +85,14 @@ class ProductionPlanController extends Controller
             'machineCapacity' => $machineCapacity,
             'initialPreview' => $seed['preview'] ?? null,
             'defaults' => [
-                'S' => config('planoptima.plan.S'),
-                'I' => config('planoptima.plan.I'),
-                'batch' => config('planoptima.plan.batch'),
-                'alpha' => config('planoptima.plan.alpha'),
                 'forecast_horizon' => $seed['horizon'] ?? 7,
             ],
         ]);
     }
 
     /**
-     * Seed preview from the latest saved forecast (never trains).
-     * Saved horizon wins so the card matches Demand Forecasting; old input wins over config.
+     * Seed the forecast card from the latest saved forecast (never trains).
+     * Saved horizon wins so the card matches Demand Forecasting.
      *
      * @return array{horizon: int, preview: array<string, mixed>}|null
      */
@@ -112,18 +107,12 @@ class ProductionPlanController extends Controller
                 ? (int) $savedHorizon
                 : 7;
 
-            $oldHorizon = old('forecast_horizon');
-
-            if (is_numeric($oldHorizon) && (int) $oldHorizon >= 1) {
-                $horizon = (int) $oldHorizon;
-            }
-
             $result = $client->toTarget(
                 $lineId,
-                S: $this->oldFloat('S', (float) config('planoptima.plan.S')),
-                I: $this->oldFloat('I', (float) config('planoptima.plan.I')),
-                batch: $this->oldIntOrNull('batch', (int) config('planoptima.plan.batch')),
-                alpha: $this->oldFloat('alpha', (float) config('planoptima.plan.alpha')),
+                S: (float) config('planoptima.plan.S'),
+                I: (float) config('planoptima.plan.I'),
+                batch: (int) config('planoptima.plan.batch'),
+                alpha: (float) config('planoptima.plan.alpha'),
                 horizon: $horizon,
             );
 
@@ -143,61 +132,6 @@ class ProductionPlanController extends Controller
         } catch (SimulationServiceException) {
             return null;
         }
-    }
-
-    private function oldFloat(string $field, float $default): float
-    {
-        $value = old($field);
-
-        if (is_string($value) && str_contains($value, ',')) {
-            $value = str_replace(',', '.', $value);
-        }
-
-        return is_numeric($value) ? (float) $value : $default;
-    }
-
-    private function oldIntOrNull(string $field, ?int $default): ?int
-    {
-        $value = old($field);
-
-        if ($value === null || $value === '') {
-            return $default;
-        }
-
-        return is_numeric($value) ? (int) $value : $default;
-    }
-
-    public function preview(Request $request, SimulationServiceClient $client): JsonResponse
-    {
-        $this->normalizeDecimalFields($request);
-
-        $validated = $request->validate($this->forecastRules());
-
-        $lineId = (string) config('services.sim.line_id');
-
-        try {
-            $result = $client->toTarget(
-                $lineId,
-                S: (float) ($validated['S'] ?? config('planoptima.plan.S')),
-                I: (float) ($validated['I'] ?? config('planoptima.plan.I')),
-                batch: isset($validated['batch']) ? (int) $validated['batch'] : null,
-                alpha: (float) ($validated['alpha'] ?? config('planoptima.plan.alpha')),
-                horizon: (int) ($validated['forecast_horizon'] ?? 7),
-            );
-        } catch (SimulationServiceException) {
-            return response()->json(['message' => 'Latih forecast dulu di Demand Forecasting.'], 400);
-        }
-
-        if ($result === null) {
-            return response()->json(['message' => 'Latih forecast dulu di Demand Forecasting.'], 400);
-        }
-
-        return response()->json([
-            'Dhat' => $result['Dhat'] ?? null,
-            'e_alpha' => $result['e_alpha'] ?? null,
-            'Q_star_deterministic' => $result['Q_star_deterministic'] ?? null,
-            'Q_star_batch' => $result['Q_star_batch'] ?? null,
-        ]);
     }
 
     public function store(Request $request, SimulationServiceClient $client): RedirectResponse

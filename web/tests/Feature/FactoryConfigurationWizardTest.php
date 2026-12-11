@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\ViewErrorBag;
 
 uses(RefreshDatabase::class);
 
@@ -217,7 +218,7 @@ function wizardFakeLine(array $line = []): void
     Http::preventStrayRequests();
 }
 
-// (a) Prefill from fake line(): known CMdaily marker + step/session copy.
+// (a) Prefill from fake line(): known CMdaily marker + stepper copy.
 it('prefills the wizard from the server line config', function () {
     wizardFakeLine();
 
@@ -226,13 +227,37 @@ it('prefills the wizard from the server line config', function () {
         ->assertSee('value="80"', false)
         ->assertSee('value="100"', false)
         ->assertSee('5. Biaya', false)
-        ->assertSee('LANGKAH 1 DARI 5', false)
+        ->assertSee('Susun Stasiun', false)
+        ->assertSee('Konversi Material', false)
+        ->assertSee('Waktu &amp; Kapasitas', false)
+        ->assertSee('Batasan Sumber Daya', false)
+        ->assertSee(':aria-current', false)
+        ->assertDontSee('LANGKAH 1 DARI 5', false)
         ->assertSee('Tambah Stasiun', false)
         ->assertSee('Baseline Biaya', false)
         ->assertSee('Simpan Konfigurasi Pabrik', false);
 
     expect($response->getContent())->toContain('value="80"')
         ->and(session('config_warning'))->toBeNull();
+});
+
+// Stepper error marker wiring: a Step-3 field error lands in the flashed bag
+// the stepper reads. ponytail: flash is aged between test requests, so the
+// marker HTML itself is pinned by the identical pre-existing $initialStep
+// mapping — assert the bag the blade consumes, in the same request.
+it('flags the stepper item for the step with a validation error', function () {
+    wizardFakeLine();
+
+    $params = wizardFormParams();
+    $params['processes'][0]['rho'] = '0';
+
+    $this->from('/konfigurasi-pabrik')
+        ->post('/konfigurasi-pabrik', $params)
+        ->assertRedirect('/konfigurasi-pabrik')
+        ->assertSessionHasErrors('processes.0.rho')
+        ->assertSessionHas('errors', fn ($errors): bool => $errors instanceof ViewErrorBag
+            && $errors->getBag('default')->has('processes.0.rho')
+            && ! $errors->getBag('default')->has('processes.0.alpha'));
 });
 
 // Prefill order: server 500 falls back to DB active configuration.

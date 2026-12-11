@@ -106,27 +106,9 @@ function forecastPlanParams(array $overrides = []): array
     ], $overrides);
 }
 
-function planPreviewApiPayload(array $overrides = []): array
-{
-    return array_merge([
-        'S' => '10',
-        'I' => '40',
-        'batch' => '20',
-        'alpha' => '0.9',
-        'forecast_horizon' => '14',
-    ], $overrides);
-}
-
 function planSeedLine(): ProductionLine
 {
     return ProductionLine::factory()->create(['line_id' => 'butter-bun']);
-}
-
-function planFakePreview(array $overrides = []): void
-{
-    Http::fake([
-        'sim.test/lines/butter-bun/forecast/to-target' => Http::response(planToTargetPayload(), 200),
-    ]);
 }
 
 function planFakeIndexForecast(float $horizon = 14): void
@@ -149,8 +131,12 @@ it('renders the plan form with config defaults and the constraint strip', functi
         ->assertOk()
         ->assertSee('name="name"', false)
         ->assertSee('name="target_source"', false)
-        ->assertSee('name="alpha"', false)
-        ->assertSee('value="0,9"', false)
+        ->assertDontSee('Parameter konversi Q*', false)
+        ->assertDontSee('Pratinjau target', false)
+        ->assertDontSee('name="alpha"', false)
+        ->assertDontSee('name="batch"', false)
+        ->assertDontSee('name="S"', false)
+        ->assertDontSee('name="I"', false)
         ->assertSee('Identitas Skenario', false)
         ->assertSee('Mode Target Produksi', false)
         ->assertSee('Batasan Operasional', false)
@@ -176,7 +162,8 @@ it('keeps the form x-data expression intact in the rendered attribute', function
 
     // The inline Alpine object lives in a double-quoted attribute; a raw "
     // inside it truncates the expression and kills the whole component.
-    expect($html)->toMatch('/<form[^>]*x-data="[^"]*meta\[name=&quot;csrf-token&quot;\][^"]*"/s');
+    expect($html)->toMatch('/<form[^>]*x-data="[^"]*"[^>]*@submit\.prevent=/s')
+        ->and($html)->not->toContain('rencana-produksi/preview');
 });
 
 it('shows unavailable constraint values when the line lookup fails', function () {
@@ -191,95 +178,10 @@ it('shows unavailable constraint values when the line lookup fails', function ()
         ->assertSee('butter-bun', false);
 });
 
-it('previews the weekly target and echoes the converted values', function () {
-    planFakePreview();
-
-    $this->postJson('/rencana-produksi/preview', planPreviewApiPayload([
-        'S' => '10',
-        'I' => '40',
-        'batch' => '20',
-        'alpha' => '0.9',
-        'forecast_horizon' => '14',
-    ]))
-        ->assertOk()
-        ->assertJsonPath('Q_star_batch', 700)
-        ->assertJsonPath('Dhat', 652)
-        ->assertJsonPath('e_alpha', 90);
-
-    Http::assertSent(function ($request) {
-        $data = $request->data();
-
-        return str_contains($request->url(), '/forecast/to-target')
-            && $request->method() === 'POST'
-            && ($data['S'] ?? null) == 10
-            && ($data['I'] ?? null) == 40
-            && ($data['batch'] ?? null) === 20
-            && ($data['alpha'] ?? null) == 0.9
-            && ($data['horizon'] ?? null) === 14
-            && ($data['weekly'] ?? null) === true;
-    });
-
-    expect(ProductionPlan::count())->toBe(0);
-});
-
-it('sends a null batch in the preview when the batch field is empty', function () {
-    planFakePreview();
-
-    $this->postJson('/rencana-produksi/preview', planPreviewApiPayload(['batch' => '']))
-        ->assertOk()
-        ->assertJsonPath('Q_star_batch', 700);
-
-    Http::assertSent(fn ($request) => array_key_exists('batch', $request->data()) && $request->data()['batch'] === null);
-});
-
-it('normalizes comma decimal separators before previewing the target', function () {
-    planFakePreview();
-
-    $this->postJson('/rencana-produksi/preview', planPreviewApiPayload([
-        'S' => '10,5',
-        'I' => '40,5',
-        'alpha' => '0,9',
-    ]))
-        ->assertOk()
-        ->assertJsonPath('Q_star_batch', 700);
-
-    Http::assertSent(function ($request) {
-        $data = $request->data();
-
-        return ($data['alpha'] ?? null) == 0.9
-            && ($data['S'] ?? null) == 10.5
-            && ($data['I'] ?? null) == 40.5;
-    });
-});
-
-it('rejects invalid preview params without sending anything upstream', function (array $overrides, string $field) {
-    planFakePreview();
-
-    $this->postJson('/rencana-produksi/preview', planPreviewApiPayload($overrides))
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors($field);
-
-    Http::assertNothingSent();
-})->with([
-    'alpha zero' => [['alpha' => '0'], 'alpha'],
-    'alpha one' => [['alpha' => '1'], 'alpha'],
-    'batch zero' => [['batch' => '0'], 'batch'],
-    'negative S' => [['S' => '-1'], 'S'],
-    'horizon too large' => [['forecast_horizon' => '366'], 'forecast_horizon'],
-]);
-
-it('answers a forecast-first message when the preview has no trained forecast', function () {
-    Http::fake([
-        'sim.test/lines/butter-bun/forecast/to-target' => Http::response(['detail' => 'No forecast, train first'], 400),
-    ]);
-
-    $this->postJson('/rencana-produksi/preview', planPreviewApiPayload())
-        ->assertStatus(400)
-        ->assertJsonPath('message', fn (string $message): bool => str_contains($message, 'Latih forecast'));
-});
-
 it('rejects a manual plan without a reason without sending anything upstream', function () {
-    planFakePreview();
+    Http::fake([
+        '*/plan' => Http::response(planRunPayload(), 200),
+    ]);
 
     $this->from('/rencana-produksi')
         ->post('/rencana-produksi', manualPlanParams(['manual_reason' => '']))
@@ -342,13 +244,7 @@ it('persists a successful manual plan with its reason and feasible status', func
     ]);
 
     $this->from('/rencana-produksi')
-        ->post('/rencana-produksi', manualPlanParams([
-            'S' => '5',
-            'I' => '25',
-            'batch' => '20',
-            'alpha' => '0.9',
-            'forecast_horizon' => '7',
-        ]))
+        ->post('/rencana-produksi', manualPlanParams())
         ->assertRedirect(route('hasil-optimasi.index'))
         ->assertSessionHas('latest_plan', fn (array $plan): bool => ($plan['target_yield'] ?? null) === 2421);
 
@@ -360,7 +256,7 @@ it('persists a successful manual plan with its reason and feasible status', func
             && ($data['target_yield'] ?? null) === 2421
             && ($data['manual_reason'] ?? null) === 'Pesanan borongan mendadak'
             && array_key_exists('batch', $data)
-            && ($data['batch'] ?? null) === 20;
+            && ($data['batch'] ?? null) === null;
     });
 
     $plan = ProductionPlan::first();
@@ -377,8 +273,8 @@ it('persists a successful manual plan with its reason and feasible status', func
         ->and($plan->xm)->toBe([2, 1, 0, 0, 0, 1])
         ->and($plan->Lact)->toBe(12)
         ->and($plan->Mact)->toBe(4)
-        ->and((float) $plan->S)->toBe(5.0)
-        ->and((float) $plan->I)->toBe(25.0)
+        ->and((float) $plan->S)->toBe(0.0)
+        ->and((float) $plan->I)->toBe(50.0)
         ->and($plan->batch)->toBe(20)
         ->and((float) $plan->alpha)->toBe(0.9)
         ->and($plan->manual_reason)->toBe('Pesanan borongan mendadak')
@@ -388,7 +284,7 @@ it('persists a successful manual plan with its reason and feasible status', func
         ->and($plan->created_by)->toBeNull();
 });
 
-it('persists an automatic plan with a null target even when the request forges one', function () {
+it('persists an automatic plan with a null target and config conversion defaults', function () {
     $line = planSeedLine();
     $dataset = DemandDataset::factory()->create(['production_line_id' => $line->id]);
     $run = ForecastRun::factory()->create([
@@ -415,7 +311,12 @@ it('persists an automatic plan with a null target even when the request forges o
         return ($data['target_source'] ?? null) === 'forecast'
             && array_key_exists('target_yield', $data)
             && $data['target_yield'] === null
-            && ($data['manual_reason'] ?? null) === null;
+            && ($data['manual_reason'] ?? null) === null
+            && ($data['S'] ?? null) == 10
+            && ($data['I'] ?? null) == 40
+            && ($data['batch'] ?? null) === 20
+            && ($data['alpha'] ?? null) == 0.9
+            && ($data['forecast_horizon'] ?? null) === 14;
     });
 
     $plan = ProductionPlan::first();
@@ -423,7 +324,11 @@ it('persists an automatic plan with a null target even when the request forges o
         ->and($plan->target_source->value)->toBe('forecast')
         ->and($plan->manual_reason)->toBeNull()
         ->and($plan->forecast_run_id)->toBe($run->id)
-        ->and($plan->demand_dataset_id)->toBe($dataset->id);
+        ->and($plan->demand_dataset_id)->toBe($dataset->id)
+        ->and((float) $plan->S)->toBe(10.0)
+        ->and((float) $plan->I)->toBe(40.0)
+        ->and($plan->batch)->toBe(20)
+        ->and((float) $plan->alpha)->toBe(0.9);
 });
 
 it('persists a row per successful submission even when outputs match', function () {
@@ -446,7 +351,7 @@ it('persists a row per successful submission even when outputs match', function 
         ->and(ProductionPlan::pluck('name')->all())->toContain('Skenario Kedua');
 });
 
-it('normalizes comma decimal separators before sending the plan', function () {
+it('sends config conversion defaults on an automatic plan without visible fields', function () {
     planSeedLine();
 
     Http::fake([
@@ -454,43 +359,29 @@ it('normalizes comma decimal separators before sending the plan', function () {
         'sim.test/lines/butter-bun' => Http::response(planLinePayload()),
     ]);
 
+    $params = forecastPlanParams();
+    unset($params['S'], $params['I'], $params['batch'], $params['alpha']);
+
     $this->from('/rencana-produksi')
-        ->post('/rencana-produksi', forecastPlanParams([
-            'S' => '10,5',
-            'I' => '40,5',
-            'alpha' => '0,9',
-        ]))
+        ->post('/rencana-produksi', $params)
         ->assertRedirect(route('hasil-optimasi.index'));
 
     Http::assertSent(function ($request) {
         $data = $request->data();
 
-        return ($data['alpha'] ?? null) == 0.9
-            && ($data['S'] ?? null) == 10.5
-            && ($data['I'] ?? null) == 40.5;
+        return ($data['S'] ?? null) == 0
+            && ($data['I'] ?? null) == 50
+            && array_key_exists('batch', $data)
+            && ($data['batch'] ?? null) === null
+            && ($data['alpha'] ?? null) == 0.9
+            && ($data['forecast_horizon'] ?? null) === 14;
     });
 
     $plan = ProductionPlan::first();
-    expect((float) $plan->alpha)->toBe(0.9)
-        ->and((float) $plan->S)->toBe(10.5)
-        ->and((float) $plan->I)->toBe(40.5);
-});
-
-it('persists the effective batch of 20 when the automatic batch is empty', function () {
-    planSeedLine();
-
-    Http::fake([
-        '*/plan' => Http::response(planRunPayload(), 200),
-        'sim.test/lines/butter-bun' => Http::response(planLinePayload()),
-    ]);
-
-    $this->from('/rencana-produksi')
-        ->post('/rencana-produksi', forecastPlanParams(['batch' => '']))
-        ->assertRedirect(route('hasil-optimasi.index'));
-
-    Http::assertSent(fn ($request) => array_key_exists('batch', $request->data()) && $request->data()['batch'] === null);
-
-    expect(ProductionPlan::first()->batch)->toBe(20);
+    expect((float) $plan->S)->toBe(0.0)
+        ->and((float) $plan->I)->toBe(50.0)
+        ->and($plan->batch)->toBe(20)
+        ->and((float) $plan->alpha)->toBe(0.9);
 });
 
 it('marks a plan layak at exactly five percent gap', function () {
@@ -570,15 +461,15 @@ it('shows the upstream error and persists nothing when the plan endpoint fails',
     'line missing' => [['detail' => 'Line not found'], 404, 'tidak ditemukan'],
 ]);
 
-it('prevents a zero HTTP call when the automatic parameters are invalid', function () {
+it('prevents a zero HTTP call when the hidden horizon is invalid', function () {
     Http::fake([
         '*/plan' => Http::response(planRunPayload(), 200),
     ]);
 
     $this->from('/rencana-produksi')
-        ->post('/rencana-produksi', forecastPlanParams(['alpha' => '1']))
+        ->post('/rencana-produksi', forecastPlanParams(['forecast_horizon' => '366']))
         ->assertRedirect('/rencana-produksi')
-        ->assertSessionHasErrors('alpha');
+        ->assertSessionHasErrors('forecast_horizon');
 
     Http::assertNothingSent();
     expect(ProductionPlan::count())->toBe(0);
@@ -607,11 +498,15 @@ it('seeds the forecast target and saved horizon into the plan form', function ()
         ->assertSee('value="14"', false);
 
     Http::assertSent(fn ($request) => str_contains($request->url(), '/forecast/to-target')
-        && ($request->data()['horizon'] ?? null) === 14);
+        && ($request->data()['horizon'] ?? null) === 14
+        && ($request->data()['S'] ?? null) == 0
+        && ($request->data()['I'] ?? null) == 50
+        && ($request->data()['batch'] ?? null) === 20
+        && ($request->data()['alpha'] ?? null) == 0.9);
     Http::assertSentCount(3);
 });
 
-it('renders the plan form with no forecast hint when nothing is trained', function () {
+it('renders the plan form without a trained forecast', function () {
     Http::fake([
         'sim.test/lines/butter-bun' => Http::response(planLinePayload()),
         'sim.test/lines/butter-bun/forecast/metrics' => Http::response(['detail' => 'No forecast metrics, train first'], 404),
@@ -620,10 +515,11 @@ it('renders the plan form with no forecast hint when nothing is trained', functi
 
     $this->get('/rencana-produksi')
         ->assertOk()
-        ->assertSee('Latih forecast dulu di Demand Forecasting.', false);
+        ->assertSee('—', false)
+        ->assertDontSee('Q* deterministik', false);
 });
 
-it('uses old input over config defaults when seeding after a validation redirect', function () {
+it('uses config defaults when seeding after a validation redirect', function () {
     Http::fake([
         'sim.test/lines/butter-bun' => Http::response(planLinePayload()),
     ]);
@@ -632,11 +528,11 @@ it('uses old input over config defaults when seeding after a validation redirect
     $this->withSession(['_old_input' => ['forecast_horizon' => '28', 'alpha' => '0,8']])
         ->get('/rencana-produksi')
         ->assertOk()
-        ->assertSee('value="28"', false);
+        ->assertSee('value="14"', false);
 
     Http::assertSent(fn ($request) => str_contains($request->url(), '/forecast/to-target')
-        && ($request->data()['horizon'] ?? null) === 28
-        && abs(($request->data()['alpha'] ?? 0) - 0.8) < 1e-9);
+        && ($request->data()['horizon'] ?? null) === 14
+        && ($request->data()['alpha'] ?? null) == 0.9);
 });
 
 it('redirects the dashboard plan CTA to the new page', function () {
